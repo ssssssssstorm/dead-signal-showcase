@@ -1,0 +1,8 @@
+<!doctype html><html><body style="margin:0;background:#2a2a30"><canvas id=c></canvas>
+<script src="../js/util.js"></script><script src="../js/art_chars.js"></script>
+<script>
+bakeAllChars();
+const keys=Object.keys(CHARS); const sc=3; const c=document.getElementById('c'); c.width=1900; c.height=2200; const x=c.getContext('2d'); x.fillStyle='#3a4a34'; x.fillRect(0,0,c.width,c.height); x.imageSmoothingEnabled=false;
+let row=0; for(const k of keys){ const s=SPR[k]; let col=0; for(const d of Object.keys(s)){ for(const a of ['idle','walk','attack','sit']){ if(!s[d][a]) continue; const fr=s[d][a]; const pick=a==='walk'?[0,2,4,6]:[0,1,2,3]; for(const i of pick){ const f=fr[i]; if(!f)continue; x.drawImage(f.c, 4+col*(f.w*3+2), 4+row*124, f.w*3, f.h*3); col++; if(col>15)break;} } } row++; if(row>16)break;}
+window.__ready=true;
+</script></body></html>

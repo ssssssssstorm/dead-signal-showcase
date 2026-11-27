@@ -1,0 +1,12 @@
+<!doctype html><html><body style="margin:0;background:#2a2a30"><canvas id=c></canvas>
+<script src="../js/util.js"></script><script src="../js/art_chars.js"></script><script src="../js/art_env.js"></script>
+<script>
+bakeAllEnv();
+const B=buildingSprites({w:192,h:128,fh:30,windows:[40,150],door:96,enter:true,chimney:150,backWindows:[60,140],seed:3});
+const B2=buildingSprites({w:128,h:96,fh:28,windows:[30,98],door:64,roof:'#5a4a3e',hole:[90,-70],seed:4});
+const c=document.getElementById('c'); c.width=1900; c.height=1300; const x=c.getContext('2d'); x.fillStyle='#4a6234'; x.fillRect(0,0,c.width,c.height); x.scale(2,2);
+let px=10, py=10, rowH=0;
+const all=[...ENV.pines,...ENV.leafy,...ENV.bushes,...ENV.rocks,ENV.stump,ENV.log,ENV.fenceH,ENV.fenceV,ENV.scarecrow,...ENV.tomato,...ENV.cabbage,ENV.hay,ENV.trough,ENV.doghouse,ENV.crate,ENV.barrel,ENV.barrelFire,ENV.lantern,ENV.firepit,ENV.woodpile,ENV.tent,...ENV.reeds,...ENV.tufts,...ENV.mush,...ENV.lilies,ENV.pier,ENV.sign,ENV.well,ENV.clothes,...Object.values(ENV.cars),ENV.cave,ENV.bed,ENV.table,ENV.shelf,ENV.stove,ENV.rug,ENV.chest,ENV.chestOpen,ENV.stall,B.ext,B2.ext,B.floor,B.backWall,B.stub];
+for(const s of all){ if(px+s.w>940){px=10;py+=rowH+6;rowH=0;} x.drawImage(s.c,px,py,s.w,s.h); px+=s.w+6; rowH=Math.max(rowH,s.h);} 
+window.__ready=true;
+</script></body></html>
