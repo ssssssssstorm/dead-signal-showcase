@@ -4,7 +4,7 @@
 // are reduced onto a true pixel grid (PD px per world unit), alpha-thresholded, snapped to one shared
 // limited palette (median-cut) and given a crisp 1px dark outline. The world is then rendered into a
 // low-res buffer (~640x360) and upscaled with nearest-neighbour at an integer factor.
-const PD = 0.75;                 // art pixels per world unit (player ~22px tall, tile 24px)
+const PD = 1.0;                  // art pixels per world unit (player ~22px tall, tile 24px)
 let XPAL = null, PAL_LUT = null;  // palette [[r,g,b]...], LUT 32^3 -> packed rgb
 const OUTLINE_RGB = [22, 14, 20];
 function _down(src, sw, sh, dw, dh, dx = 0, dy = 0) {
@@ -54,7 +54,7 @@ function buildPalette(canvases, n) {
   for (const c of canvases) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const step = Math.max(1, Math.floor(d.length / 4 / 3000)) * 4; for (let i = 0; i < d.length; i += step) if (d[i + 3] > 160) px.push([d[i], d[i + 1], d[i + 2]]); }
   const pal = medianCut(px, n);
   // add fixed anchors: outline, deep night, highlight
-  pal.push(OUTLINE_RGB, [10, 8, 14], [244, 232, 208], [255, 214, 120], [232, 90, 40], [196, 255, 120]);
+  pal.push(OUTLINE_RGB, [10, 8, 14], [244, 232, 208], [255, 214, 120], [232, 90, 40], [196, 255, 120], [14, 26, 56], [30, 52, 92], [255, 150, 50], [120, 160, 200]);
   return pal;
 }
 function buildLUT() {
@@ -116,7 +116,7 @@ function pixelizeWorld() {
   // icons: 24px pixel icons
   for (const id of Object.keys(ICON)) { ICON[id] = _down(ICON[id], 24, 24, 24, 24); }
   // palette from everything
-  XPAL = buildPalette([...sprs.filter((s, i) => i % 3 === 0).map(s => s.c), GROUND, ...Object.values(ICON)], 58); buildLUT();
+  XPAL = buildPalette([...sprs.filter((s, i) => i % 3 === 0).map(s => s.c), GROUND, PONDBED.c, ...Object.values(ICON)], 74); buildLUT();
   for (let i = 0; i < sprs.length; i++) { const s = sprs[i]; quantize(s.c, { outline: !s.noOutline && s.c.width > 5 && s.c.height > 5, rim: true }); }
   quantize(GROUND, { solid: true, dither: 0, sat: 1.08, con: 1.1 }); grassClusters(GROUND);
   quantize(PONDBED.c, { dither: 18 });

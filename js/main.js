@@ -10,7 +10,7 @@ function computeView() {
   const pw = Math.round(cssW * dpr), ph = Math.round(cssH * dpr);
   const short = Math.min(pw, ph), portrait = ph > pw;
   // integer pixel scale: low-res buffer ~300-360 art px on the short side (landscape) / ~290 wide (portrait)
-  let P = portrait ? Math.round(pw / 300) : Math.round(short / 330); P = Math.max(1, P);
+  let P = portrait ? Math.round(pw / 230) : Math.round(short / 262); P = Math.max(1, P);
   return { cssW, cssH, pw, ph, z: P, P };
 }
 function boot() {
@@ -26,7 +26,7 @@ function boot() {
   setupInput();
   let last = performance.now(), acc = 0;
   let lastAmb = 0;
-  const loop = (now) => { let dt = Math.min(0.05, (now - last) / 1000); last = now; if (G.uiOpen === 'menu' && !DEMO) G.camOverride = [930 + Math.sin(G.t * 0.06) * 120, 540 + Math.sin(G.t * 0.045) * 25]; step(dt); render(); UI.frame(); if (DEMO) demoOverlay(); if (window.SND && G.amb && G.t - lastAmb > 0.4) { lastAmb = G.t; SND.ambience(G.amb, G.t); } requestAnimationFrame(loop); };
+  const loop = (now) => { let dt = Math.min(0.05, (now - last) / 1000); last = now; if (G.uiOpen === 'menu' && !DEMO) G.camOverride = [930 + Math.sin(G.t * 0.06) * 120, 590 + Math.sin(G.t * 0.045) * 20]; step(dt); render(); UI.frame(); if (DEMO) demoOverlay(); if (window.SND && G.amb && G.t - lastAmb > 0.4) { lastAmb = G.t; SND.ambience(G.amb, G.t); } requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
   window.__ready = true;
 }

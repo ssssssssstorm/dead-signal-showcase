@@ -2,13 +2,13 @@
 // ===== Environment sprites: trees, rocks, props, cars, buildings, cave =====
 const ENV = {};
 const PAL = {
-  pine: ['#2c4630', '#34523a', '#2a4234'], pineHi: '#5e7f50', pineSh: '#18281c',
+  pine: ['#26483e', '#2a4e40', '#244438'], pineMid: '#36624c', pineHi: '#5a8a62', pineSh: '#15292a',
   bark: '#5a3e2a', barkD: '#3a2618', wood: '#8a6440', woodL: '#a87c50', woodD: '#5a3e28', plank: '#7a5a3c',
   rock: '#7a7670', rockL: '#a09a90', rockD: '#4a4642', moss: '#4f6a34',
 };
 // ---------- trees ----------
 function pineTree(seed, h) {
-  const r = R.make(seed), w = Math.round(h * 0.62), W = w + 12, H = h + 8;
+  const r = R.make(seed), w = Math.round(h * 0.7), W = w + 12, H = h + 8;
   const col = PAL.pine[seed % 3];
   return bake(W, H, W / 2, H - 4, (ctx) => {
     ctx.translate(W / 2, H - 4);
@@ -22,13 +22,16 @@ function pineTree(seed, h) {
       pts.push([0, ty - th]);
       for (let i = 0; i <= n; i++) { const u = i / n; const x = lerp(tw, -tw, u); const droop = Math.sin(u * Math.PI) * 2.2; const jag = (i % 2 === 0 ? 2.8 : -0.6) + r() * 1.2; pts.push([x + r.range(-0.8, 0.8), ty + droop + jag * (1 - k * 0.3)]); }
       const fn = () => { ctx.beginPath(); ctx.moveTo(0, ty - th); ctx.quadraticCurveTo(tw * 0.35, ty - th * 0.55, pts[1][0], pts[1][1]); for (let i = 2; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.quadraticCurveTo(-tw * 0.35, ty - th * 0.55, 0, ty - th); ctx.closePath(); };
-      fn(); ctx.lineWidth = 1.2; ctx.strokeStyle = OUT; ctx.lineJoin = 'round'; ctx.stroke(); ctx.fillStyle = col; ctx.fill();
+      fn(); ctx.lineWidth = 2.2; ctx.strokeStyle = OUT; ctx.lineJoin = 'round'; ctx.stroke(); ctx.fillStyle = col; ctx.fill();
       ctx.save(); fn(); ctx.clip();
-      ctx.fillStyle = D.lgrad(ctx, -tw, ty - th, tw * 0.6, ty + 3, [[0, rgba(PAL.pineHi, 0.55)], [0.45, rgba(PAL.pineHi, 0.08)], [0.75, rgba(PAL.pineSh, 0.25)], [1, rgba(PAL.pineSh, 0.65)]]); ctx.fillRect(-tw - 3, ty - th - 2, tw * 2 + 6, th + 8);
-      // needle strokes
-      for (let i = 0; i < tw * 2.2; i++) { const x = r.range(-tw, tw), y = r.range(ty - th * 0.7, ty + 2); const lit = x < 0 && r() < 0.6; D.line(ctx, [[x, y], [x + (x < 0 ? -1.4 : 1.4), y + 1.6]], lit ? rgba('#86a86a', 0.45) : rgba('#0e1a10', 0.35), 0.6); }
-      // bottom shade band from the tier above
-      ctx.fillStyle = 'rgba(10,18,12,0.35)'; ctx.beginPath(); ctx.ellipse(0, ty - th * 1.05, tw * 0.6, th * 0.25, 0, 0, TAU); ctx.fill();
+      // flat pixel-art ramp: dark underside band, lit top-left cluster, small highlight cluster
+      ctx.fillStyle = PAL.pineSh; ctx.beginPath(); ctx.ellipse(tw * 0.25, ty + 3, tw * 1.05, th * 0.42, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = PAL.pineMid; ctx.beginPath(); ctx.ellipse(-tw * 0.3, ty - th * 0.45, tw * 0.62, th * 0.42, -0.25, 0, TAU); ctx.fill();
+      ctx.fillStyle = PAL.pineHi; ctx.beginPath(); ctx.ellipse(-tw * 0.42, ty - th * 0.55, tw * 0.3, th * 0.22, -0.3, 0, TAU); ctx.fill();
+      // needle clumps (chunky, so they survive pixelization)
+      for (let i = 0; i < tw * 1.6; i++) { const x = r.range(-tw, tw), y = r.range(ty - th * 0.6, ty + 2); const lit = x < tw * 0.1 && y < ty - th * 0.2 && r() < 0.7; D.line(ctx, [[x, y], [x + (x < 0 ? -1.8 : 1.8), y + 2.2]], lit ? PAL.pineHi : PAL.pineSh, 1.1); }
+      // the tier above casts a dark band
+      ctx.fillStyle = 'rgba(8,16,14,0.7)'; ctx.beginPath(); ctx.ellipse(0, ty - th * 1.02, tw * 0.62, th * 0.22, 0, 0, TAU); ctx.fill();
       ctx.restore();
     }
   });
@@ -48,8 +51,8 @@ function leafTree(seed, h, palette) {
     const clumps = []; for (let i = 0; i < 22; i++) { const a = r() * TAU, d = Math.sqrt(r()); clumps.push([Math.cos(a) * rx * d * 0.75, cy + Math.sin(a) * ry * d * 0.72, r.range(5, 8.5)]); }
     clumps.sort((a, b) => a[1] - b[1]);
     // outline pass
-    for (const [x, y, s] of clumps) D.ell(ctx, x, y, s + 0.6, s * 0.86 + 0.6, OUT, null);
-    for (const [x, y, s] of clumps) { const lit = clamp(0.5 - (x / rx) * 0.3 - ((y - cy) / ry) * 0.5, 0, 1); D.ell(ctx, x, y, s, s * 0.86, mix(c0, c1, clamp(lit * 1.6, 0, 1)), null); D.ell(ctx, x - s * 0.25, y - s * 0.3, s * 0.6, s * 0.45, rgba(lit > 0.45 ? c2 : c1, 0.75), null); if (lit > 0.6) D.ell(ctx, x - s * 0.35, y - s * 0.4, s * 0.25, s * 0.2, rgba(c3, 0.8), null); }
+    for (const [x, y, s] of clumps) D.ell(ctx, x, y + 0.4, s + 1.3, s * 0.86 + 1.3, OUT, null);
+    for (const [x, y, s] of clumps) { const lit = clamp(0.5 - (x / rx) * 0.3 - ((y - cy) / ry) * 0.5, 0, 1); D.ell(ctx, x, y, s, s * 0.86, c0, null); D.ell(ctx, x - s * 0.12, y - s * 0.18, s * 0.86, s * 0.68, lit > 0.25 ? c1 : mix(c0, c1, 0.5), null); if (lit > 0.3) D.ell(ctx, x - s * 0.3, y - s * 0.34, s * 0.55, s * 0.4, c2, null); if (lit > 0.62) D.ell(ctx, x - s * 0.4, y - s * 0.44, s * 0.24, s * 0.18, c3, null); }
     for (let i = 0; i < 40; i++) { const x = r.range(-rx, rx) * 0.9, y = cy + r.range(-ry, ry) * 0.85; D.ell(ctx, x, y, 0.9, 0.7, rgba(r() < 0.5 ? c3 : c0, 0.7), null); }
   });
 }

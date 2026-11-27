@@ -29,7 +29,7 @@ const UI = {
     <div id="hud">
       <div id="obj" class="panel"><div class="loc" data-t="locName"></div><div class="ph" data-t="objectives"></div><ul></ul></div>
       <div id="bossbar"><div class="nm"></div><div class="bb"><i></i></div></div>
-      <div id="clock"><div class="cpanel panel"><span class="moon"></span><div class="tm"><b>20:50</b><small></small></div><div class="sp"><button class="ibtn" data-sp="0" title="Pause">${SVG.pause}</button><button class="ibtn" data-sp="1" title="Play">${SVG.play}</button><button class="ibtn" data-sp="4" title="x4">${SVG.fast}</button></div></div>
+      <div id="clock"><div class="cpanel"><div class="tm"><span class="moon"></span><span class="tt"><b>20:50</b><small></small></span></div><div class="sp"><button class="ibtn" data-sp="0" title="Pause">${SVG.pause}</button><button class="ibtn" data-sp="1" title="Play">${SVG.play}</button><button class="ibtn" data-sp="4" title="x4">${SVG.fast}</button></div></div>
         <div class="tools"><button class="ibtn" data-open="inv" title="I">${SVG.bag}</button><button class="ibtn" data-open="journal" title="J">${SVG.book}</button><button class="ibtn" data-open="bestiary" title="B">${SVG.skull}</button><button class="ibtn" id="b-snd">${SVG.sndOn}</button><button class="ibtn" data-open="settings">${SVG.gear}</button></div></div>
       <div id="toasts" class="pe-none"></div>
       <div id="bottom"><div id="stats" class="panel"><div class="hp">${SVG.heart}<div class="bar"><i></i></div><span class="num"></span></div><div class="stat">${SVG.coin}<b id="s-coins"></b></div><div class="stat">${SVG.ammo}<b id="s-ammo"></b></div></div><div id="slots"></div></div>
@@ -83,6 +83,9 @@ const UI = {
     st.setProperty('--pfs2', mk(2, '#0b0807', '#3a3026', '#120e0a', 'rgba(10,8,7,0.85)'));
     st.setProperty('--pf1', mk(2, '#0b0807', '#6cc04a', '#24481a', 'rgba(14,22,10,0.88)'));
     st.setProperty('--pf2', mk(2, '#0b0807', '#4aa2f0', '#16385a', 'rgba(10,16,26,0.88)'));
+    st.setProperty('--pfn', mk(3, '#04060b', '#5a6c8e', '#121826', 'rgba(16,22,38,0.84)', '#283450'));
+    st.setProperty('--pfnb', mk(2, '#04060b', '#b8c0cc', '#353c4a', '#232a38'));
+    st.setProperty('--pfno', mk(2, '#04060b', '#ffe2a0', '#7a5418', '#34301f'));
     st.setProperty('--pf3', mk(2, '#0b0807', '#f2a83a', '#5a3410', 'rgba(28,18,8,0.88)')); },
   applyLang() { UI.root.querySelectorAll('[data-t]').forEach(e => e.textContent = T(e.dataset.t)); document.documentElement.lang = LANG; UI.$('#mn-lang').textContent = LANG === 'ru' ? 'EN' : 'RU'; UI.$('#mn-start').textContent = G.everStarted ? T('cont') : T('start'); UI.refresh(); if (G.uiOpen) UI.renderPanel(G.uiOpen); },
   setLang(l) { LANG = l; try { localStorage.setItem('ds_lang', l); } catch (e) {} ev('click'); UI.applyLang(); },

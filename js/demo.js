@@ -39,7 +39,7 @@ function autopilot(dt) {
     else { const melee = G.weapon === 'bat' || G.weapon === 'spikebat'; const want = melee ? 18 : 70; const dx = tgt.x - p.x, dy = tgt.y - p.y; if (bd > want + 6) { inp.x = dx / bd; inp.y = dy / bd; } else if (bd < want - 30 && !melee) { inp.x = -dx / bd * 0.6; inp.y = -dy / bd * 0.6; } faceTo(p, dx, dy); if (bd < want + 14 && !(p.attackT > 0)) { st._cd = (st._cd || 0) - dt; if (st._cd <= 0) { playerAttack(); st._cd = melee ? 0.55 : 0.45; } } }
   }
   else if (st.end) { Auto.ended = true; Auto.endDur = st.end; }
-  else if (st.menu) { if (!st._o) { st._o = 1; UI.openMenu(); } G.camOverride = [930 + Auto.t * 14, 530]; if (Auto.t >= st.menu) { G.camOverride = null; next(); } }
+  else if (st.menu) { if (!st._o) { st._o = 1; UI.openMenu(); } G.camOverride = [900 + Auto.t * 14, 590]; if (Auto.t >= st.menu) { G.camOverride = null; next(); } }
   else if (st.to) {
     const to = st.to; if (!st._path) { st._path = findPath(p.x, p.y, to[0], to[1]); st._k = 0; }
     let tgt = st._path[st._k] || to; let dx = tgt[0] - p.x, dy = tgt[1] - p.y, d = Math.hypot(dx, dy);

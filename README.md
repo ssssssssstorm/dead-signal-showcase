@@ -50,7 +50,7 @@ Open `index.html` in a browser. There is no build step and there are no dependen
 - The whole build is about 0.8 MB (about half of that is the font).
 
 ### Pixel-art pipeline (`js/pixel.js`, `js/render.js`)
-- The world is rendered into a **low-res buffer** (about 640×360 on a 1080p screen) and upscaled to the screen with **nearest-neighbor integer scaling** (3×/4×, chosen per screen).
+- The world is rendered into a **low-res buffer** (about 480×270 on a 1080p screen, 1 art pixel per world unit) and upscaled to the screen with **nearest-neighbor integer scaling** (4× on 1080p, 3× on most phones).
 - At boot every code-drawn sprite is **pixelized**: it is supersampled 4× on the target pixel grid and each pixel takes a representative (non-blended) colour, so there is no anti-aliasing.
 - A **64-colour palette** (median cut plus anchor colours) is built from the art itself. Every sprite, icon and the ground are quantized to it, with a 1 px dark outline and a top-left rim light on sprites.
 - Grass gets pixel tufts and clusters.
@@ -60,7 +60,7 @@ Open `index.html` in a browser. There is no build step and there are no dependen
 
 | Folder | Contents |
 |---|---|
-| `js/` | Game, art (`art_*.js`), pixelization and render code |
+| `js/` | Game, art (`art_*.js`; `art_camp.js` holds the camp set dressing), pixelization and render code |
 | `css/` | UI styles |
 | `fonts/` | Tiny5 pixel font and its licence |
 | `dev/` | Art sheets used during development |

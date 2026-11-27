@@ -25,12 +25,12 @@ function paletteFrame(cv) {
 }
 function ambientColor() {
   const h = G.time / 60;
-  const keys = [[0, [0.2, 0.23, 0.38]], [4.3, [0.2, 0.23, 0.38]], [5.6, [0.55, 0.5, 0.62]], [7, [1, 0.96, 0.9]], [16.5, [1, 0.97, 0.92]], [18.6, [0.98, 0.76, 0.6]], [19.6, [0.66, 0.54, 0.62]], [20.6, [0.38, 0.36, 0.55]], [21.8, [0.22, 0.25, 0.41]], [24, [0.2, 0.23, 0.38]]];
+  const keys = [[0, [0.17, 0.25, 0.33]], [4.3, [0.17, 0.25, 0.33]], [5.6, [0.55, 0.52, 0.6]], [7, [1, 0.96, 0.9]], [16.5, [1, 0.97, 0.92]], [18.6, [0.96, 0.76, 0.6]], [19.6, [0.56, 0.52, 0.56]], [20.4, [0.3, 0.38, 0.44]], [21.8, [0.2, 0.29, 0.36]], [24, [0.17, 0.25, 0.33]]];
   for (let i = 0; i < keys.length - 1; i++) if (h >= keys[i][0] && h <= keys[i + 1][0]) { const t = smooth((h - keys[i][0]) / (keys[i + 1][0] - keys[i][0])); return keys[i][1].map((v, k) => lerp(v, keys[i + 1][1][k], t)); }
   return [1, 1, 1];
 }
 function fireFlicker(seed = 0) { const t = G.t; return 0.82 + 0.1 * Math.sin(t * 11 + seed) * Math.sin(t * 7.3 + seed * 2) + 0.08 * Math.sin(t * 23 + seed * 3); }
-function windowList() { const out = []; for (const b of W.buildings) { const fh = b.spr.ext.fh; for (const wx of (b.id === 'lodge' ? [42, 158] : b.id === 'cabinB' ? [30, 106] : b.id === 'farmhouse' ? [36] : [40, 80])) out.push({ b, x: b.x + wx, y: b.y + b.h - fh + 13.5, fy: b.y + b.h }); } return out; }
+function windowList() { const out = []; for (const b of W.buildings) { const fh = b.spr.ext.fh; for (const wx of (b.win || (b.id === 'lodge' ? [42, 158] : b.id === 'cabinB' ? [30, 106] : b.id === 'farmhouse' ? [36] : [40, 80]))) out.push({ b, x: b.x + wx, y: b.y + b.h - fh + 13.5, fy: b.y + b.h }); } return out; }
 let WINDOWS = null;
 function render() {
   const c = G.cam, ctx = CTX, z = c.z, p = G.player;
@@ -91,8 +91,9 @@ function render() {
   const nk = clamp(1 - (amb[0] + amb[1] + amb[2]) / 3, 0, 1) * 1.25; // light strength grows at night
   const addLight = (x, y, rad, col, k) => { const X = (x - cx) * lz, Y = (y - cy) * lz, Rr = rad * lz; if (X < -Rr || Y < -Rr || X > lw + Rr || Y > lh + Rr || k <= 0) return; const g = LCX.createRadialGradient(X, Y, 0, X, Y, Rr); g.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},${k})`); g.addColorStop(0.35, `rgba(${col[0]},${col[1]},${col[2]},${k * 0.55})`); g.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`); LCX.fillStyle = g; LCX.fillRect(X - Rr, Y - Rr, Rr * 2, Rr * 2); };
   const ff = fireFlicker(), fb = fireFlicker(3);
-  addLight(W.fire.x, W.fire.y - 6, 250 * (0.94 + ff * 0.08), [255, 118, 42], 1.0 * nk);
-  addLight(W.fire.x, W.fire.y - 6, 120 * ff, [255, 176, 96], 0.8 * nk);
+  addLight(W.fire.x, W.fire.y - 6, 220 * (0.94 + ff * 0.08), [255, 92, 12], 1.3 * nk);
+  addLight(W.fire.x, W.fire.y - 6, 125 * ff, [255, 140, 40], 1.0 * nk);
+  addLight(W.fire.x, W.fire.y - 6, 52 * ff, [255, 220, 150], 0.9 * nk);
   addLight(W.barrelFire.x, W.barrelFire.y, 150 * (0.92 + fb * 0.1), [255, 130, 50], 0.85 * nk);
   for (const [x, y] of [[LODGE.x + LODGE.door - 21, LODGE.y + LODGE.h - 20], [485, 668], [1383, 832], [1142, 578]]) addLight(x, y + 12, 105, [255, 200, 120], 0.7 * nk * (0.96 + Math.sin(G.t * 3 + x) * 0.04));
   if (!WINDOWS) WINDOWS = windowList();
@@ -110,9 +111,9 @@ function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(LCV, 0, 0, lw, lh, 0, 0, lw * 2, lh * 2);
   // ---------- glow pass (additive) ----------
   const gx = GCX; gx.setTransform(1, 0, 0, 1, 0, 0); gx.globalCompositeOperation = 'source-over'; gx.fillStyle = '#000'; gx.fillRect(0, 0, GCV.width, GCV.height); gx.globalCompositeOperation = 'lighter'; gx.setTransform(z, 0, 0, z, -cx * z, -cy * z);
-  drawFire(gx, W.fire.x, W.fire.y - 2, 1, ff); drawFire(gx, W.barrelFire.x, W.barrelFire.y - 1, 0.55, fb);
+  drawFire(gx, W.fire.x, W.fire.y - 2, 1.35, ff); drawFire(gx, W.barrelFire.x, W.barrelFire.y - 1, 0.55, fb);
   const halo = (x, y, rad, col, k) => { const g = gx.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, rgba(col, k)); g.addColorStop(1, rgba(col, 0)); gx.fillStyle = g; gx.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
-  halo(W.fire.x, W.fire.y - 10, 70, '#ff7a20', 0.22 * ff * (0.4 + nk)); halo(W.fire.x, W.fire.y, 150, '#ff6a10', 0.07 * ff * nk); halo(W.barrelFire.x, W.barrelFire.y - 6, 40, '#ff6a10', 0.2 * fb * (0.4 + nk));
+  halo(W.fire.x, W.fire.y - 10, 70, '#ff7a20', 0.22 * ff * (0.4 + nk)); halo(W.fire.x, W.fire.y, 170, '#ff5a08', 0.17 * ff * nk); halo(W.barrelFire.x, W.barrelFire.y - 6, 40, '#ff6a10', 0.2 * fb * (0.4 + nk));
   for (const wdw of WINDOWS) { if (wdw.b.enter && wdw.b.roofA < 0.5) continue; halo(wdw.x, wdw.y, 16, '#ffb050', 0.28 * nk); }
   for (const [x, y] of [[LODGE.x + LODGE.door - 21, LODGE.y + LODGE.h - 19], [485, 667], [1383, 831], [1142, 579]]) halo(x, y, 12, '#ffd080', 0.55 * nk);
   for (const e of G.ents) { if (e.dead || !vis(e.x, e.y)) continue; const df = CHARS[e.key]; const eye = e.key === 'boss' ? '#ff3020' : e.key === 'mutant' || e.key === 'mutdog' ? '#ff6020' : e.key === 'zombie' ? '#e0f080' : e.key === 'wolf' && nk > 0.5 ? '#d0ff80' : null; if (eye && df.eye) { const fl = df.type === 'h' ? (e.dir === 'side' && e.flip) : e.flip; halo(e.x + (fl ? -df.eye[0] : df.eye[0]), e.y + df.eye[1], e.key === 'boss' ? 7 : 4, eye, 0.6 * (0.3 + nk)); } }

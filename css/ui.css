@@ -213,3 +213,24 @@ html,body,#ui,button,input{font-family:'Tiny5',monospace!important;-webkit-font-
 #welcome .wb p{line-height:1.45}
 #fade .logo span{text-shadow:4px 4px 0 #000!important}
 .cards{grid-auto-flow:dense}
+
+/* ---- reference HUD pass: navy objectives panel + floating clock with square speed buttons ---- */
+#obj{border-image:var(--pfn) 3 fill / calc(var(--px)*3) stretch!important;width:16.5em}
+#obj .loc{color:#8a9ab8!important}
+#obj .ph{border-bottom:0!important;color:#f2c35a!important;font-size:1.15em!important;letter-spacing:.1em!important;padding:.35em .7em .1em!important;text-shadow:var(--px) var(--px) 0 #000}
+#obj li{color:#f4efe6!important;font-size:.9em!important;text-shadow:var(--px) var(--px) 0 #000;align-items:center!important}
+#obj li .cb{width:calc(var(--px)*3)!important;height:calc(var(--px)*3)!important;border:0!important;background:#f2c35a!important;margin:0 .15em!important;font-size:0!important;box-shadow:var(--px) var(--px) 0 #000}
+#obj li.done .cb{background:#6cc04a!important}
+#obj li .pr{color:#7ad35a!important}
+#clock .cpanel{border:0!important;border-image:none!important;box-shadow:none!important;background:none!important;flex-direction:column;align-items:flex-end;padding:0!important;gap:.35em}
+#clock .tm{flex-direction:row!important;align-items:center;gap:.45em;min-width:0}
+#clock .tm .tt{display:flex;flex-direction:column;align-items:flex-end;line-height:1}
+#clock .tm b{font-size:2em!important;color:#fff!important;letter-spacing:.06em;text-shadow:calc(var(--px)*2) calc(var(--px)*2) 0 #000,calc(var(--px)*-1) 0 0 #000,0 calc(var(--px)*-1) 0 #000}
+#clock .tm small{color:#b8c4d8!important;text-shadow:var(--px) var(--px) 0 #000;margin-top:.2em}
+#clock .sp{gap:.3em!important}
+#clock .sp .ibtn{width:2.4em!important;height:2.4em!important}
+#clock .ibtn{border-image:var(--pfnb) 2 fill / calc(var(--px)*2) stretch!important;color:#f0f2f6!important}
+#clock .ibtn.on{border-image:var(--pfno) 2 fill / calc(var(--px)*2) stretch!important;color:#ffe2a0!important}
+#stats{border-image:var(--pfn) 3 fill / calc(var(--px)*3) stretch!important}
+#clock .sp .ibtn{width:2.9em!important;height:2.9em!important}
+#clock .tm b{font-size:2.3em!important}

@@ -33,7 +33,7 @@ function buildWorld() {
     if (distPath(x, y) < 14 + pad) return true;
     if (Math.abs(y - roadY(x)) < 62 + pad) return true;
     if (ptInPoly(x, y, POND.pts) || ptInPoly(x, y + 26, POND.pts) || Math.hypot((x - POND.cx) / 215, (y - POND.cy) / 150) < 1) return true;
-    const rects = [[LODGE.x - 30, LODGE.y - 70, LODGE.w + 60, LODGE.h + 100], [640, 300, 180, 210], [FARM.x - 20, FARM.y - 40, FARM.w + 40, FARM.h + 60], [PEN.x - 20, PEN.y - 40, PEN.w + 30, PEN.h + 60], [60, 500, 200, 160], [820, 520, 340, 200], [1160, 830, 220, 200], [1480, 200, 260, 230], [1040, 560, 160, 120]];
+    const rects = [[LODGE.x - 30, LODGE.y - 70, LODGE.w + 60, LODGE.h + 100], [640, 300, 180, 210], [FARM.x - 20, FARM.y - 40, FARM.w + 40, FARM.h + 60], [PEN.x - 20, PEN.y - 40, PEN.w + 30, PEN.h + 60], [60, 500, 200, 160], [820, 520, 340, 200], [1160, 830, 220, 200], [1480, 200, 260, 230], [1040, 560, 160, 120], [960, 380, 200, 170], [790, 740, 330, 80]];
     for (const [rx, ry, rw, rh] of rects) if (x > rx - pad && x < rx + rw + pad && y > ry - pad && y < ry + rh + pad) return true;
     return false;
   };
@@ -46,11 +46,14 @@ function buildWorld() {
   // scattered autumn/birch trees in the clearing
   for (const [x, y, i] of [[640, 300, 0], [380, 560, 1], [820, 470, 4], [1210, 560, 2], [1250, 880, 1], [1690, 600, 0], [1700, 860, 3], [1080, 460, 4], [300, 980, 2], [560, 980, 1], [880, 960, 3], [1600, 980, 4], [180, 470, 3], [1370, 520, 1], [1180, 300, 0], [760, 260, 2]]) if (!blockedForTree(x, y, -16) || true) tree('leaf', i, x, y);
   placeTrees(64, [130, 240, 1780, 1040], () => r() < 0.55 ? ['pine', r.int(0, 4)] : ['leaf', r.int(0, 4)], 52);
+  // keep the lodge porch readable: no trees right in front of the door
+  for (let i = W.trees.length - 1; i >= 0; i--) { const t = W.trees[i]; if (Math.hypot(t.x - (LODGE.x + LODGE.door), (t.y - (LODGE.y + LODGE.h + 30)) * 1.2) < 52) { W.trees.splice(i, 1); W.objs.splice(W.objs.indexOf(t), 1); solidRect(t.x - 10, t.y - 12, 20, 16, 0); } }
   // ---- buildings
   W.buildings.push(Object.assign({ id: 'lodge', enter: true, roofA: 1, spr: buildingSprites({ w: LODGE.w, h: LODGE.h, fh: 32, windows: [42, 158], door: LODGE.door, enter: true, chimney: 160, backWindows: [56, 144], seed: 3, doorOpen: true }) }, LODGE));
   W.buildings.push({ id: 'cabinB', x: 656, y: 392, w: 136, h: 100, door: 68, spr: buildingSprites({ w: 136, h: 100, fh: 30, windows: [30, 106], door: 68, roof: '#6a4c36', seed: 4, chimney: 104 }) });
   W.buildings.push({ id: 'farmhouse', x: 70, y: 540, w: 150, h: 104, door: 100, spr: buildingSprites({ w: 150, h: 104, fh: 30, windows: [36], door: 100, roof: '#7a5a3a', seed: 6, shutter: '#7a3a2a' }) });
   W.buildings.push({ id: 'banditHouse', x: 1180, y: 880, w: 170, h: 120, door: 120, spr: buildingSprites({ w: 170, h: 120, fh: 32, windows: [40, 80], door: 120, roof: '#5a4a40', seed: 8, hole: [110, -92], lit: true, shutter: '#3a3a3a', moss: 8 }) });
+  W.buildings.push({ id: 'cabinC', x: 1004, y: 440, w: 128, h: 86, door: 92, win: [36], spr: buildingSprites({ w: 128, h: 86, fh: 34, windows: [36], door: 92, roof: '#5a3e2c', seed: 9, chimney: 104, moss: 3 }) });
   for (const b of W.buildings) {
     if (b.enter) { // walls with door gap
       const t = 6; solidRect(b.x, b.y, b.w, t); solidRect(b.x, b.y, t, b.h); solidRect(b.x + b.w - t, b.y, t, b.h);
@@ -72,8 +75,24 @@ function buildWorld() {
   W.fire = { x: 960, y: 618 };
   prop(ENV.firepit, 960, 622, { k: 'decal', shadow: 0 }); solidCircle(960, 618, 12);
   prop(ENV.log, 912, 612, { r: 0, rect: [-15, -6, 30, 6] }); prop(ENV.log, 1008, 612, { rect: [-15, -6, 30, 6] }); prop(ENV.logShort, 960, 660, { rect: [-10, -6, 20, 6] });
-  prop(ENV.tent, 880, 560, { rect: [-18, -12, 36, 12] }); prop(ENV.tent2, 1046, 556, { rect: [-18, -12, 36, 12] });
-  prop(ENV.woodpile, 1050, 650, { rect: [-11, -8, 22, 8] }); prop(ENV.crate2, 870, 650, { rect: [-6, -6, 12, 6] }); prop(ENV.barrel, 886, 662, { r: 5 });
+  prop(ENV.tent, 784, 548, { rect: [-18, -12, 36, 12] }); prop(ENV.tent2, 1214, 668, { rect: [-18, -12, 36, 12] });
+  prop(ENV.woodpile, 1050, 650, { rect: [-11, -8, 22, 8] });
+  // reference-pass set dressing: workshop, firewood stack by the cabin, picket fence with an open gate + scarecrow
+  prop(ENV.workshop, 836, 600, { rect: [-36, -16, 72, 16], shadow: 30 });
+  prop(ENV.woodStack, 984, 528, { rect: [-16, -8, 32, 8] });
+  for (const x of [818, 848, 878, 908]) prop(ENV.picket, x, 772, { shadow: 0 });
+  for (const x of [980, 1010, 1040, 1070]) prop(ENV.picket, x, 772, { shadow: 0 });
+  solidRect(816, 768, 110, 5); solidRect(978, 768, 124, 5);
+  prop(ENV.gatePost, 928, 773, { shadow: 0, r: 3 }); prop(ENV.gatePost, 976, 773, { shadow: 0, r: 3 });
+  prop(ENV.gateL, 920, 790, { shadow: 0 }); prop(ENV.gateR, 984, 790, { shadow: 0 });
+  prop(ENV.scarecrow, 1012, 808, { r: 4, sway: 0.5 });
+  { const rc = R.make(91); const campOK = (x, y) => Math.hypot(x - 960, (y - 618) * 1.4) > 40 && distPath(x, y) > 3 && !solidAt(x, y) && !solidAt(x, y - 6);
+    for (let i = 0; i < 70; i++) { const x = rc.range(760, 1180), y = rc.range(530, 820); if (!campOK(x, y)) continue; const t = rc();
+      if (t < 0.38) prop(ENV.flowers[rc.int(0, 5)], x, y, { shadow: 0, sway: 0.6, k: 'tuft' });
+      else if (t < 0.62) prop(ENV.tallGrass[rc.int(0, 2)], x, y, { shadow: 0, sway: 1.2, k: 'tuft' });
+      else if (t < 0.8) prop(ENV.pebbles[rc.int(0, 2)], x, y, { k: 'decal', shadow: 0 });
+      else if (t < 0.9) prop(ENV.rocks[rc.pick([1, 3])], x, y, { r: 4 });
+      else prop(ENV.stump, x, y, { r: 6 }); } } prop(ENV.crate2, 870, 650, { rect: [-6, -6, 12, 6] }); prop(ENV.barrel, 886, 662, { r: 5 });
   prop(ENV.stall, 1120, 612, { rect: [-30, -14, 60, 14] });
   W.lightsDef = [];
   // ---- farm: fenced garden + pen
@@ -115,10 +134,13 @@ function buildWorld() {
   prop(ENV.crate, 1300, 1034, { rect: [-6, -6, 12, 6] }); prop(ENV.barrelRed, 1220, 1030, { r: 5 });
   // ---- scattered rocks, stumps, bushes, tufts, mushrooms
   const scatter = (n, fn, pad = 4) => { let k = 0, tries = 0; while (k < n && tries++ < n * 30) { const x = r.range(40, WW - 40), y = r.range(60, WH - 30); if (blockedForTree(x, y, pad)) continue; if (solidAt(x, y)) continue; fn(x, y); k++; } };
-  scatter(30, (x, y) => { const i = r.int(0, 4); prop(ENV.rocks[i], x, y, { r: ENV.rocks[i].w * 0.38 }); });
-  scatter(16, (x, y) => prop(ENV.stump, x, y, { r: 6 }));
-  scatter(90, (x, y) => prop(ENV.bushes[r.int(0, 2)], x, y, { r: 6, sway: 0.4 }));
-  scatter(320, (x, y) => prop(ENV.tufts[r.int(0, 4)], x, y, { shadow: 0, sway: 1.4, k: 'tuft' }), -10);
+  scatter(55, (x, y) => { const i = r.int(0, 4); prop(ENV.rocks[i], x, y, { r: ENV.rocks[i].w * 0.38 }); });
+  scatter(34, (x, y) => prop(ENV.stump, x, y, { r: 6 }));
+  scatter(130, (x, y) => prop(ENV.bushes[r.int(0, 2)], x, y, { r: 6, sway: 0.4 }));
+  scatter(420, (x, y) => prop(ENV.tufts[r.int(0, 4)], x, y, { shadow: 0, sway: 1.4, k: 'tuft' }), -10);
+  scatter(260, (x, y) => prop(ENV.flowers[r.int(0, 5)], x, y, { shadow: 0, sway: 0.6, k: 'tuft' }), -10);
+  scatter(220, (x, y) => prop(ENV.tallGrass[r.int(0, 2)], x, y, { shadow: 0, sway: 1.2, k: 'tuft' }), -10);
+  scatter(120, (x, y) => prop(ENV.pebbles[r.int(0, 2)], x, y, { k: 'decal', shadow: 0 }), -6);
   W.mushrooms = []; for (let i = 0; i < 14; i++) { const x = r.range(150, 1750), y = r.range(1190, 1320); if (solidAt(x, y)) continue; const o = prop(ENV.mush[i % 2], x, y, { shadow: 0 }); W.mushrooms.push(o); }
   for (const [x, y] of [[380, 1240], [430, 1280], [700, 1210], [1100, 1230]]) { const o = prop(ENV.mush[0], x, y, { shadow: 0 }); W.mushrooms.push(o); W.inter.push({ k: 'mush', o, x, y, lab: 'pick' }); }
 }
@@ -185,6 +207,8 @@ function paintGround() {
   // cave apron: rocky ground
   ctx.fillStyle = D.rgrad(ctx, 1620, 340, 10, 120, [[0, 'rgba(60,56,50,0.85)'], [1, 'rgba(60,56,50,0)']]); ctx.fillRect(1490, 220, 260, 240);
   for (let i = 0; i < 120; i++) { const a = r() * TAU, dd = r() * 100; D.ell(ctx, 1620 + Math.cos(a) * dd, 360 + Math.sin(a) * dd * 0.6, r.range(0.8, 2.4), r.range(0.6, 1.6), r() < 0.5 ? '#6a6660' : '#4a4642', 'rgba(20,16,14,0.6)', 0.4); }
+  // trampled dirt clearing around the campfire (warm ground for the fire light)
+  { const rc = R.make(33); for (let i = 0; i < 900; i++) { const a = rc() * TAU, d = Math.pow(rc(), 0.6); const x = 960 + Math.cos(a) * d * 104, y = 624 + Math.sin(a) * d * 66; if (rc() > 1.15 - d) D.ell(ctx, x, y, rc.range(3, 9), rc.range(2, 5), rc.pick(['#6e5a3c', '#7a6644', '#5e4e34', '#84704a', '#6a6040']), null); } }
   // burn mark around campfire + bandit barrel
   for (const [x, y, rad] of [[960, 620, 40], [1268, 1030, 24]]) { ctx.fillStyle = D.rgrad(ctx, x, y, 2, rad, [[0, 'rgba(30,22,16,0.7)'], [0.6, 'rgba(60,46,30,0.4)'], [1, 'rgba(0,0,0,0)']]); ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
   ctx.restore();
@@ -195,10 +219,11 @@ function paintPondBed() {
   const xs = POND.pts.map(p => p[0]), ys = POND.pts.map(p => p[1]); const x0 = Math.min(...xs) - 4, y0 = Math.min(...ys) - 4, x1 = Math.max(...xs) + 4, y1 = Math.max(...ys) + 4;
   const [c, ctx] = mkCanvas((x1 - x0) * S, (y1 - y0) * S); ctx.scale(S, S); ctx.translate(-x0, -y0);
   ctx.beginPath(); POND.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.save(); ctx.clip();
-  ctx.fillStyle = D.rgrad(ctx, POND.cx, POND.cy - 10, 10, 200, [[0, '#0f2026'], [0.7, '#183038'], [1, '#2c4a44']]); ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-  const r = R.make(5); for (let i = 0; i < 120; i++) { const x = r.range(x0, x1), y = r.range(y0, y1); D.ell(ctx, x, y, r.range(4, 14), r.range(2, 5), r() < 0.5 ? 'rgba(40,70,70,0.25)' : 'rgba(5,15,20,0.3)', null); }
+  ctx.fillStyle = D.rgrad(ctx, POND.cx, POND.cy - 10, 10, 200, [[0, '#0c1a3a'], [0.6, '#10224a'], [0.9, '#183460'], [1, '#22406a']]); ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  const r = R.make(5); for (let i = 0; i < 120; i++) { const x = r.range(x0, x1), y = r.range(y0, y1); D.ell(ctx, x, y, r.range(4, 14), r.range(2, 5), r() < 0.5 ? 'rgba(40,70,120,0.25)' : 'rgba(4,10,30,0.3)', null); }
   // inner shore shadow
   ctx.lineWidth = 10; ctx.strokeStyle = 'rgba(10,20,20,0.5)'; ctx.beginPath(); POND.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.stroke();
+  ctx.lineWidth = 3.2; ctx.strokeStyle = '#3a5e86'; ctx.stroke(); ctx.lineWidth = 1.2; ctx.strokeStyle = '#7aa0c4'; ctx.stroke();
   ctx.restore();
   return { c, x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
