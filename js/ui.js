@@ -65,7 +65,25 @@ const UI = {
     document.getElementById('loading').classList.add('hide');
     if (!RECORD && !/[?&]play/.test(location.search)) UI.openMenu(); else if (!RECORD) UI.startGame(true);
   },
-  resize(v) { const s = Math.min(v.cssW, v.cssH); const u = clamp(7 + s * 0.0075, 10.5, 17); document.documentElement.style.setProperty('--u', u + 'px'); document.body.classList.toggle('narrow', v.cssW < 560); },
+  resize(v) { const s = Math.min(v.cssW, v.cssH); const dpr = v.pw / v.cssW; let u = clamp(9 + s * 0.009, 13, 22); if (dpr < 1.5) u = s >= 860 ? 20 : s >= 620 ? 16 : 14; document.documentElement.style.setProperty('--u', u + 'px');
+    const px = Math.max(1, (v.P || 3) / dpr); document.documentElement.style.setProperty('--px', (Math.round(px * 4) / 4) + 'px'); document.body.classList.toggle('narrow', v.cssW < 560); UI.pixelFrames(); },
+  // 9-slice pixel frames for every panel / button / slot, generated in code
+  pixelFrames() { if (UI._pf) return; UI._pf = 1; const mk = (n, outer, hi, lo, fill, inner) => { const c = document.createElement('canvas'); c.width = c.height = n * 2 + 1; const x = c.getContext('2d'); const W = c.width; x.fillStyle = fill; x.fillRect(1, 1, W - 2, W - 2);
+      x.fillStyle = outer; x.fillRect(1, 0, W - 2, 1); x.fillRect(1, W - 1, W - 2, 1); x.fillRect(0, 1, 1, W - 2); x.fillRect(W - 1, 1, 1, W - 2);
+      x.fillStyle = hi; x.fillRect(1, 1, W - 2, 1); x.fillRect(1, 1, 1, W - 2); x.fillStyle = lo; x.fillRect(1, W - 2, W - 2, 1); x.fillRect(W - 2, 2, 1, W - 3);
+      if (n >= 3 && inner) { x.fillStyle = inner; x.fillRect(2, 2, W - 4, 1); x.fillRect(2, 2, 1, W - 4); x.fillRect(2, W - 3, W - 4, 1); x.fillRect(W - 3, 2, 1, W - 4); x.fillStyle = fill; x.fillRect(3, 3, W - 6, W - 6); }
+      return `url(${c.toDataURL()})`; };
+    const st = document.documentElement.style;
+    st.setProperty('--pf', mk(3, '#0b0807', '#8a6a44', '#2e2016', 'rgba(24,19,15,0.95)', '#4a3828'));
+    st.setProperty('--pfs', mk(3, '#0b0807', '#4a3a2a', '#1a120c', 'rgba(14,11,9,0.88)', '#2a2018'));
+    st.setProperty('--pfr', mk(3, '#0b0807', '#c05030', '#4a120c', 'rgba(38,14,12,0.92)', '#7a2818'));
+    st.setProperty('--pfb', mk(2, '#0b0807', '#7a6040', '#241a12', '#3a2e22'));
+    st.setProperty('--pfo', mk(2, '#0b0807', '#ffd27a', '#8a4a14', '#c8822c'));
+    st.setProperty('--pfd', mk(2, '#0b0807', '#e07a6a', '#4a120c', '#8a2e24'));
+    st.setProperty('--pfs2', mk(2, '#0b0807', '#3a3026', '#120e0a', 'rgba(10,8,7,0.85)'));
+    st.setProperty('--pf1', mk(2, '#0b0807', '#6cc04a', '#24481a', 'rgba(14,22,10,0.88)'));
+    st.setProperty('--pf2', mk(2, '#0b0807', '#4aa2f0', '#16385a', 'rgba(10,16,26,0.88)'));
+    st.setProperty('--pf3', mk(2, '#0b0807', '#f2a83a', '#5a3410', 'rgba(28,18,8,0.88)')); },
   applyLang() { UI.root.querySelectorAll('[data-t]').forEach(e => e.textContent = T(e.dataset.t)); document.documentElement.lang = LANG; UI.$('#mn-lang').textContent = LANG === 'ru' ? 'EN' : 'RU'; UI.$('#mn-start').textContent = G.everStarted ? T('cont') : T('start'); UI.refresh(); if (G.uiOpen) UI.renderPanel(G.uiOpen); },
   setLang(l) { LANG = l; try { localStorage.setItem('ds_lang', l); } catch (e) {} ev('click'); UI.applyLang(); },
   setMute(m) { UI.muted = m; try { localStorage.setItem('ds_mute', m ? '1' : '0'); } catch (e) {} if (window.SND) { if (m) SND.ac.suspend(); else SND.ac.resume(); } const ic = m ? SVG.sndOff : SVG.sndOn; UI.$('#b-snd').innerHTML = ic; UI.$('#mn-snd').innerHTML = ic; if (G.uiOpen === 'settings') UI.renderSettings(); },
@@ -136,16 +154,17 @@ const UI = {
     b.querySelector('#st-reset').onclick = () => { b.querySelector('#st-confirm').innerHTML = `<p style="font-size:.85em;color:#ffb0a0;margin:.4em 0">${T('resetQ')}</p><div style="display:flex;gap:.5em"><button class="btn sm danger" id="st-y">${T('yes')}</button><button class="btn sm" id="st-n">${T('no')}</button></div>`; b.querySelector('#st-y').onclick = () => { try { localStorage.removeItem('ds_save'); } catch (e) {} location.reload(); }; b.querySelector('#st-n').onclick = () => UI.renderSettings(); }; },
   // ---------- bestiary ----------
   renderBestiary() { const b = UI.$('#best .pbody'); UI.root.querySelectorAll('[data-bt]').forEach(t => t.classList.toggle('on', t.dataset.bt === UI.btab));
-    const groups = { chars: ['player', 'civilian', 'trader', 'bandit'], animals: ['wolf', 'bear', 'tiger', 'boar', 'cow', 'dog', 'cat'], monsters: ['zombie', 'mutant', 'mutdog', 'boss'] };
+    const groups = { chars: ['player', 'civilian', 'trader', 'bandit'], animals: ['wolf', 'bear', 'tiger', 'boar', 'cow', 'dog', 'cat'], monsters: ['boss', 'zombie', 'mutant', 'mutdog'] };
     if (UI.btab === 'items') { b.innerHTML = [3, 2, 1, 0].map(r => `<div class="rsec"><h4 style="color:${RARITY[r].col}">${NM(RARITY[r])}<i></i></h4><div class="icons">${Object.keys(ITEMS).filter(id => ITEMS[id].r === r).map(id => `<div class="it">${UI.slotHTML(id, 1)}<span>${NM(ITEMS[id])}</span><em>${ITEMS[id].p} ¢</em></div>`).join('')}</div></div>`).join(''); UI.bcards = []; return; }
     const keys = groups[UI.btab]; const sub = (k) => { const d = ENEMY[k]; if (k === 'cow' || k === 'dog' || k === 'cat') return LANG === 'ru' ? 'ферма · питомец' : 'farm · pet'; if (!d) return LANG === 'ru' ? 'нейтральный' : 'neutral'; return `HP ${d.hp} · ${T('dmg')} ${d.dmg}`; };
-    b.innerHTML = `<div class="cards">${keys.map(k => `<div class="card ${k === 'boss' ? 'boss' : ''}"><canvas width="240" height="240" data-k="${k}"></canvas><b>${LANG === 'ru' ? CHARS[k].name[0] : CHARS[k].name[1]}</b><small>${sub(k)}</small></div>`).join('')}</div>`;
+    b.innerHTML = `<div class="cards">${keys.map(k => `<div class="card ${k === 'boss' ? 'boss' : ''}"><canvas width="${k === 'boss' ? 480 : 240}" height="${k === 'boss' ? 480 : 240}" data-k="${k}"></canvas><b>${LANG === 'ru' ? CHARS[k].name[0] : CHARS[k].name[1]}</b><small>${sub(k)}</small></div>`).join('')}</div>`;
     UI.bcards = [...b.querySelectorAll('canvas')]; },
   animBestiary() { if (!UI.bcards || !UI.bcards.length) return; const t = G.t;
-    for (const cv of UI.bcards) { const k = cv.dataset.k, x = cv.getContext('2d'); x.clearRect(0, 0, 240, 240); const def = CHARS[k]; const cyc = (t * 0.5) % 3; const anim = cyc < 1 ? 'idle' : cyc < 2 ? 'walk' : 'attack'; const ft = anim === 'idle' ? t * 3 : anim === 'walk' ? t * 10 : t * 7; const dirs = def.type === 'h' ? ['down', 'side'] : ['side']; const dir = dirs[Math.floor(t * 0.5 / 3) % dirs.length];
-      const fr = charFrame(k, dir, anim, ft); const sc = Math.min(200 / fr.c.width, 200 / fr.c.height) * (k === 'boss' ? 1 : def.type === 'h' ? 0.9 : 1); const w = fr.c.width * sc, h = fr.c.height * sc;
-      x.fillStyle = 'rgba(0,0,0,0.35)'; x.beginPath(); x.ellipse(120, 120 + h / 2 - 6 * sc, w * 0.28, w * 0.07, 0, 0, TAU); x.fill();
-      x.imageSmoothingEnabled = true; x.drawImage(fr.c, 120 - w / 2, 120 - h / 2, w, h);
-      x.fillStyle = 'rgba(230,210,170,0.55)'; x.font = 'bold 16px system-ui'; x.textAlign = 'right'; x.fillText(anim.toUpperCase(), 232, 22); }
+    for (const cv of UI.bcards) { const k = cv.dataset.k, x = cv.getContext('2d'), CW = cv.width; x.clearRect(0, 0, CW, CW); const def = CHARS[k]; const cyc = (t * 0.5) % 3; const anim = cyc < 1 ? 'idle' : cyc < 2 ? 'walk' : 'attack'; const ft = anim === 'idle' ? t * 3 : anim === 'walk' ? t * 10 : t * 7; const dirs = def.type === 'h' ? ['down', 'side'] : ['side']; const dir = dirs[Math.floor(t * 0.5 / 3) % dirs.length];
+      const fr = charFrame(k, dir, anim, ft); const sc = Math.max(1, Math.floor(Math.min((CW - 16) / fr.c.width, (CW - 16) / fr.c.height))); const w = fr.c.width * sc, h = fr.c.height * sc;
+      const X = Math.round(CW / 2 - w / 2), Y = Math.round(CW - 18 - h + (2 * PD) * sc);
+      x.fillStyle = 'rgba(0,0,0,0.4)'; const sw = Math.round(charShadow(k) * PD * sc); for (let i = 0; i < 3; i++) { const ww = sw * (1 - i * 0.22); x.fillRect(Math.round(CW / 2 - ww), CW - 18 - sc * (2 - i) + sc, Math.round(ww * 2), sc); }
+      x.imageSmoothingEnabled = false; x.drawImage(fr.c, X, Y, w, h);
+      x.fillStyle = 'rgba(230,210,170,0.55)'; x.font = `${CW > 300 ? 32 : 16}px Tiny5, monospace`; x.textAlign = 'right'; x.fillText(anim.toUpperCase(), CW - 8, CW > 300 ? 34 : 20); }
   },
 };

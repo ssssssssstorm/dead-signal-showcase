@@ -1,13 +1,28 @@
 'use strict';
 // ===== Renderer: camera, depth-sorted world, water, particles, dynamic lighting, glow =====
-let SCR, CTX, LCV, LCX, GROUND, PONDBED, PONDPATH;
-G.cam = { x: 0, y: 0, w: 960, h: 540, z: 2 };
+let SCR, SCX, LOW, CTX, LCV, LCX, GCV, GCX, GROUND, PONDBED, PONDPATH, PIX = 3;
+G.cam = { x: 0, y: 0, w: 960, h: 540, z: PD };
 function setupRender(canvas) {
-  SCR = canvas; CTX = canvas.getContext('2d', { alpha: false });
-  [LCV, LCX] = mkCanvas(16, 16);
+  SCR = canvas; SCX = canvas.getContext('2d', { alpha: false });
+  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = 16; return [c, c.getContext('2d', { willReadFrequently: true })]; }; [LOW, CTX] = mk(); [LCV, LCX] = mk(); [GCV, GCX] = mk();
   PONDPATH = new Path2D(); POND.pts.forEach(([x, y], i) => i ? PONDPATH.lineTo(x, y) : PONDPATH.moveTo(x, y)); PONDPATH.closePath();
 }
-function resizeRender(pw, ph, z) { SCR.width = pw; SCR.height = ph; G.cam.z = z; G.cam.w = pw / z; G.cam.h = ph / z; LCV.width = Math.ceil(pw / 2); LCV.height = Math.ceil(ph / 2); }
+// pw/ph: device pixels of the screen canvas, P: integer upscale (screen px per art pixel)
+function resizeRender(pw, ph, P) { PIX = P; SCR.width = pw; SCR.height = ph; LOW.width = Math.ceil(pw / P); LOW.height = Math.ceil(ph / P); G.cam.z = PD; G.cam.w = LOW.width / PD; G.cam.h = LOW.height / PD; LCV.width = Math.ceil(LOW.width / 2); LCV.height = Math.ceil(LOW.height / 2); GCV.width = LOW.width; GCV.height = LOW.height; }
+// banding: snap an image to stepped levels with 4x4 ordered dither -> pixel-art light rings
+function bandCanvas(cv, step, dith) {
+  const x = cv.getContext('2d', { willReadFrequently: true }), im = x.getImageData(0, 0, cv.width, cv.height), d = im.data, W = cv.width;
+  for (let i = 0, n = d.length; i < n; i += 4) { const m = Math.max(d[i], d[i + 1], d[i + 2]); if (m < 3) { d[i] = d[i + 1] = d[i + 2] = 0; continue; }
+    let t = 0; if (dith) { const p = i >> 2; t = BAYER4[((p / W | 0) & 3) * 4 + (p % W & 3)] * dith; }
+    const q = Math.min(255, Math.max(0, Math.round((m + t) / step) * step)), k = q / m; d[i] = Math.min(255, d[i] * k); d[i + 1] = Math.min(255, d[i + 1] * k); d[i + 2] = Math.min(255, d[i + 2] * k); }
+  x.putImageData(im, 0, 0);
+}
+// world colour pass: snap every rendered pixel to the art palette (kills any AA from live vector drawing)
+function paletteFrame(cv) {
+  const x = cv.getContext('2d', { willReadFrequently: true }), im = x.getImageData(0, 0, cv.width, cv.height), d = new Uint32Array(im.data.buffer);
+  for (let i = 0, n = d.length; i < n; i++) { const v = d[i]; d[i] = 0xff000000 | PAL_LUT[(((v & 255) >> 3) << 10) | ((((v >> 8) & 255) >> 3) << 5) | (((v >> 16) & 255) >> 3)]; }
+  x.putImageData(im, 0, 0);
+}
 function ambientColor() {
   const h = G.time / 60;
   const keys = [[0, [0.2, 0.23, 0.38]], [4.3, [0.2, 0.23, 0.38]], [5.6, [0.55, 0.5, 0.62]], [7, [1, 0.96, 0.9]], [16.5, [1, 0.97, 0.92]], [18.6, [0.98, 0.76, 0.6]], [19.6, [0.66, 0.54, 0.62]], [20.6, [0.38, 0.36, 0.55]], [21.8, [0.22, 0.25, 0.41]], [24, [0.2, 0.23, 0.38]]];
@@ -27,10 +42,10 @@ function render() {
   c.x = clamp(c.x, 0, WW - c.w); c.y = clamp(c.y, 0, WH - c.h);
   let sx = 0, sy = 0; if (G.shake > 0) { sx = (Math.random() - 0.5) * 3 * G.shake * 10; sy = (Math.random() - 0.5) * 3 * G.shake * 10; }
   const cx = Math.round((c.x + sx) * z) / z, cy = Math.round((c.y + sy) * z) / z;
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-  // ground
-  ctx.drawImage(GROUND, cx * S, cy * S, c.w * S, c.h * S, 0, 0, SCR.width, SCR.height);
+  // ground (1:1 pixel blit)
+  ctx.drawImage(GROUND, Math.round(cx * z), Math.round(cy * z), LOW.width, LOW.height, 0, 0, LOW.width, LOW.height);
   ctx.setTransform(z, 0, 0, z, -cx * z, -cy * z);
   // water
   drawWater(ctx);
@@ -44,7 +59,7 @@ function render() {
   ctx.fillStyle = 'rgba(8,10,14,0.32)';
   for (const o of W.objs) if (o.shadow && o.k !== 'decal' && vis(o.x, o.y) && !o.hidden) { if (o.inside && W.buildings[0].roofA >= 1) continue; ctx.beginPath(); ctx.ellipse(o.x, o.y - 1, o.shadow, o.shadow * 0.32, 0, 0, TAU); ctx.fill(); }
   for (const t of W.trees) if (vis(t.x, t.y, 60)) { ctx.beginPath(); ctx.ellipse(t.x + 3, t.y, t.spr.w * 0.3, t.spr.w * 0.1, 0, 0, TAU); ctx.fill(); }
-  for (const e of G.ents) if (vis(e.x, e.y) && e.alpha > 0) { const big = e.key === 'boss' ? 2.2 : CHARS[e.key].type === 'q' ? (CHARS[e.key].q.L / 12) : 1; ctx.globalAlpha = e.alpha; ctx.beginPath(); ctx.ellipse(e.x, e.y, 7 * big, 2.6 * Math.min(big, 1.6), 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+  for (const e of G.ents) if (vis(e.x, e.y) && e.alpha > 0) { const sw = charShadow(e.key); ctx.globalAlpha = e.alpha; ctx.beginPath(); ctx.ellipse(e.x, e.y, sw, Math.min(sw * 0.36, 5), 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
   // depth-sorted list
   const L = [];
   for (const o of W.objs) if (o.k !== 'decal' && !o.hidden && vis(o.x, o.y)) { if (o.inside && W.buildings[0].roofA >= 1) continue; L.push({ y: o.y, o }); }
@@ -67,6 +82,7 @@ function render() {
   // fishing line & bobber
   if (G.fishing) { const f = G.fishing; const bob = f.bit ? Math.sin(G.t * 30) * 1.5 + 2 : Math.sin(G.t * 3) * 0.6; D.line(ctx, [[p.x + 6, p.y - 30], [f.bx + 6, f.by - 18], [f.bx, f.by + bob]], 'rgba(230,230,230,0.6)', 0.35); D.ell(ctx, f.bx, f.by + bob, 1.6, 1.2, '#e83a2a', OUT, 0.5); ctx.strokeStyle = 'rgba(200,220,230,0.35)'; ctx.lineWidth = 0.5; const rr = (G.t * 6) % 6; ctx.beginPath(); ctx.ellipse(f.bx, f.by + 1, 3 + rr, 1 + rr * 0.35, 0, 0, TAU); ctx.stroke(); }
   drawParticles(ctx, false);
+  if (PAL_LUT) paletteFrame(LOW);
   // ---------- lighting ----------
   const amb = ambientColor(); const lw = LCV.width, lh = LCV.height, lz = z / 2;
   LCX.setTransform(1, 0, 0, 1, 0, 0); LCX.globalCompositeOperation = 'source-over';
@@ -75,8 +91,8 @@ function render() {
   const nk = clamp(1 - (amb[0] + amb[1] + amb[2]) / 3, 0, 1) * 1.25; // light strength grows at night
   const addLight = (x, y, rad, col, k) => { const X = (x - cx) * lz, Y = (y - cy) * lz, Rr = rad * lz; if (X < -Rr || Y < -Rr || X > lw + Rr || Y > lh + Rr || k <= 0) return; const g = LCX.createRadialGradient(X, Y, 0, X, Y, Rr); g.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},${k})`); g.addColorStop(0.35, `rgba(${col[0]},${col[1]},${col[2]},${k * 0.55})`); g.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`); LCX.fillStyle = g; LCX.fillRect(X - Rr, Y - Rr, Rr * 2, Rr * 2); };
   const ff = fireFlicker(), fb = fireFlicker(3);
-  addLight(W.fire.x, W.fire.y - 6, 260 * (0.94 + ff * 0.08), [255, 140, 60], 0.95 * nk);
-  addLight(W.fire.x, W.fire.y - 6, 120 * ff, [255, 200, 130], 0.75 * nk);
+  addLight(W.fire.x, W.fire.y - 6, 250 * (0.94 + ff * 0.08), [255, 118, 42], 1.0 * nk);
+  addLight(W.fire.x, W.fire.y - 6, 120 * ff, [255, 176, 96], 0.8 * nk);
   addLight(W.barrelFire.x, W.barrelFire.y, 150 * (0.92 + fb * 0.1), [255, 130, 50], 0.85 * nk);
   for (const [x, y] of [[LODGE.x + LODGE.door - 21, LODGE.y + LODGE.h - 20], [485, 668], [1383, 832], [1142, 578]]) addLight(x, y + 12, 105, [255, 200, 120], 0.7 * nk * (0.96 + Math.sin(G.t * 3 + x) * 0.04));
   if (!WINDOWS) WINDOWS = windowList();
@@ -88,37 +104,45 @@ function render() {
   if (G.flash > 0) addLight(p.x, p.y - 14, 120, [255, 220, 150], 0.9);
   for (const pp of G.parts) if (pp.k === 'muzzle') addLight(pp.x, pp.y, 90, [255, 220, 150], 0.9);
   for (const f of G.fireflies || []) { const k = (0.5 + 0.5 * Math.sin(f.ph * 2.3)) * nk; if (k > 0.2) addLight(f.x, f.y, 14, [200, 255, 120], k * 0.6); }
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(LCV, 0, 0, lw, lh, 0, 0, SCR.width, SCR.height);
+  // vignette baked into the light map, then stepped into bands
+  LCX.globalCompositeOperation = 'multiply'; const vg = LCX.createRadialGradient(lw / 2, lh / 2, Math.min(lw, lh) * 0.38, lw / 2, lh / 2, Math.max(lw, lh) * 0.75); vg.addColorStop(0, '#fff'); const vv = 255 * (1 - (0.35 + nk * 0.2)) | 0; vg.addColorStop(1, `rgb(${vv},${vv},${vv + 8})`); LCX.fillStyle = vg; LCX.fillRect(0, 0, lw, lh);
+  bandCanvas(LCV, 17, 0);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(LCV, 0, 0, lw, lh, 0, 0, lw * 2, lh * 2);
   // ---------- glow pass (additive) ----------
-  ctx.globalCompositeOperation = 'lighter'; ctx.setTransform(z, 0, 0, z, -cx * z, -cy * z);
-  drawFire(ctx, W.fire.x, W.fire.y - 2, 1, ff); drawFire(ctx, W.barrelFire.x, W.barrelFire.y - 1, 0.55, fb);
-  const halo = (x, y, rad, col, k) => { const g = ctx.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, rgba(col, k)); g.addColorStop(1, rgba(col, 0)); ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
+  const gx = GCX; gx.setTransform(1, 0, 0, 1, 0, 0); gx.globalCompositeOperation = 'source-over'; gx.fillStyle = '#000'; gx.fillRect(0, 0, GCV.width, GCV.height); gx.globalCompositeOperation = 'lighter'; gx.setTransform(z, 0, 0, z, -cx * z, -cy * z);
+  drawFire(gx, W.fire.x, W.fire.y - 2, 1, ff); drawFire(gx, W.barrelFire.x, W.barrelFire.y - 1, 0.55, fb);
+  const halo = (x, y, rad, col, k) => { const g = gx.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, rgba(col, k)); g.addColorStop(1, rgba(col, 0)); gx.fillStyle = g; gx.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
   halo(W.fire.x, W.fire.y - 10, 70, '#ff7a20', 0.22 * ff * (0.4 + nk)); halo(W.fire.x, W.fire.y, 150, '#ff6a10', 0.07 * ff * nk); halo(W.barrelFire.x, W.barrelFire.y - 6, 40, '#ff6a10', 0.2 * fb * (0.4 + nk));
   for (const wdw of WINDOWS) { if (wdw.b.enter && wdw.b.roofA < 0.5) continue; halo(wdw.x, wdw.y, 16, '#ffb050', 0.28 * nk); }
   for (const [x, y] of [[LODGE.x + LODGE.door - 21, LODGE.y + LODGE.h - 19], [485, 667], [1383, 831], [1142, 579]]) halo(x, y, 12, '#ffd080', 0.55 * nk);
-  for (const e of G.ents) { if (e.dead || !vis(e.x, e.y)) continue; const eye = e.key === 'boss' ? '#ff3020' : e.key === 'mutant' || e.key === 'mutdog' ? '#ff6020' : e.key === 'zombie' ? '#e0f080' : e.key === 'wolf' && nk > 0.5 ? '#d0ff80' : null; if (eye) halo(e.x + (e.dir === 'side' ? (e.flip ? -5 : 5) : 0) * (e.key === 'boss' ? 2 : 1), e.y - (e.key === 'boss' ? 52 : e.key === 'mutdog' ? 15 : e.key === 'wolf' ? 13 : 24), e.key === 'boss' ? 9 : 5, eye, 0.6 * (0.3 + nk)); }
+  for (const e of G.ents) { if (e.dead || !vis(e.x, e.y)) continue; const df = CHARS[e.key]; const eye = e.key === 'boss' ? '#ff3020' : e.key === 'mutant' || e.key === 'mutdog' ? '#ff6020' : e.key === 'zombie' ? '#e0f080' : e.key === 'wolf' && nk > 0.5 ? '#d0ff80' : null; if (eye && df.eye) { const fl = df.type === 'h' ? (e.dir === 'side' && e.flip) : e.flip; halo(e.x + (fl ? -df.eye[0] : df.eye[0]), e.y + df.eye[1], e.key === 'boss' ? 7 : 4, eye, 0.6 * (0.3 + nk)); } }
   // cave eyes in the dark
   const blink = Math.sin(G.t * 0.7) > -0.8; if (blink) for (const [ex, ey] of [[1612, 310], [1626, 306]]) halo(ex, ey, 3.2, '#ff4020', 0.9 * nk); if (Math.sin(G.t * 0.5 + 2) > -0.6) for (const [ex, ey] of [[1598, 318], [1604, 318]]) halo(ex, ey, 2.4, '#ffd040', 0.7 * nk);
   for (const f of G.fireflies || []) { const k = (0.5 + 0.5 * Math.sin(f.ph * 2.3)) * nk; if (k > 0.05) { halo(f.x, f.y, 5, '#d8ff80', k * 0.9); } }
-  drawParticles(ctx, true);
-  // ---------- post: vignette, hurt flash ----------
+  drawParticles(gx, true);
+  bandCanvas(GCV, 34, 0); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(GCV, 0, 0);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over';
-  const vg = ctx.createRadialGradient(SCR.width / 2, SCR.height / 2, Math.min(SCR.width, SCR.height) * 0.38, SCR.width / 2, SCR.height / 2, Math.max(SCR.width, SCR.height) * 0.75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, `rgba(4,4,12,${0.35 + nk * 0.2})`); ctx.fillStyle = vg; ctx.fillRect(0, 0, SCR.width, SCR.height);
-  if (G.redT > 0) { ctx.fillStyle = `rgba(160,10,10,${G.redT * 0.6})`; ctx.fillRect(0, 0, SCR.width, SCR.height); }
+  if (G.redT > 0) { ctx.fillStyle = `rgba(160,10,10,${G.redT * 0.6})`; ctx.fillRect(0, 0, LOW.width, LOW.height); }
   // ---------- world-space labels ----------
   ctx.setTransform(z, 0, 0, z, -cx * z, -cy * z);
-  for (const e of G.ents) if (e.kind === 'enemy' && !e.dead && (e.hp < e.maxHp || e.aggroed) && vis(e.x, e.y)) { const big = e.key === 'boss' ? 2.1 : 1, w = 22 * big, y = e.y - (CHARS[e.key].type === 'q' ? 26 : 36) * big; ctx.fillStyle = 'rgba(10,8,8,0.8)'; ctx.fillRect(e.x - w / 2 - 0.5, y - 0.5, w + 1, 3.4); ctx.fillStyle = e.key === 'boss' ? '#e84a2a' : '#d84a3a'; ctx.fillRect(e.x - w / 2, y, w * clamp(e.hp / e.maxHp, 0, 1), 2.4); }
-  for (const f of G.floats) { ctx.globalAlpha = clamp(f.life * 2, 0, 1); ctx.font = 'bold 9px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(f.txt, f.x, f.y); ctx.fillStyle = f.col; ctx.fillText(f.txt, f.x, f.y); ctx.globalAlpha = 1; }
-  G.prompt = null; if (!G.dialog && !G.uiOpen && G.started) { const it = nearestInteract(); if (it) { G.prompt = it; const big = it.e && it.e.key === 'cow' ? 30 : it.e ? (CHARS[it.e.key].type === 'q' ? 22 : 38) : 26; drawPrompt(ctx, it.x, it.y - big - 4, T(it.lab), it.e && it.e.name ? T(it.e.name) : null); } }
+  for (const e of G.ents) if (e.kind === 'enemy' && !e.dead && (e.hp < e.maxHp || e.aggroed) && vis(e.x, e.y)) { const big = e.key === 'boss' ? 2 : 1, w = 22 * big, y = e.y - charTop(e.key) - 4; ctx.fillStyle = 'rgba(10,8,8,0.8)'; ctx.fillRect(e.x - w / 2 - 0.5, y - 0.5, w + 1, 3.4); ctx.fillStyle = e.key === 'boss' ? '#e84a2a' : '#d84a3a'; ctx.fillRect(e.x - w / 2, y, w * clamp(e.hp / e.maxHp, 0, 1), 2.4); }
+  // ---------- upscale to screen, integer nearest-neighbour ----------
+  SCX.setTransform(1, 0, 0, 1, 0, 0); SCX.imageSmoothingEnabled = false; SCX.globalCompositeOperation = 'source-over'; SCX.globalAlpha = 1;
+  SCX.drawImage(LOW, 0, 0, LOW.width * PIX, LOW.height * PIX);
+  { const k = z * PIX; SCX.setTransform(k, 0, 0, k, -Math.round(cx * z) * PIX, -Math.round(cy * z) * PIX); }
+  const ctx2 = ctx; { const ctx = SCX;
+  for (const f of G.floats) { ctx.globalAlpha = clamp(f.life * 2, 0, 1); ctx.font = '9px Tiny5, monospace'; ctx.textAlign = 'center'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(f.txt, f.x, f.y); ctx.fillStyle = f.col; ctx.fillText(f.txt, f.x, f.y); ctx.globalAlpha = 1; }
+  G.prompt = null; if (!G.dialog && !G.uiOpen && G.started) { const it = nearestInteract(); if (it) { G.prompt = it; const big = it.e && it.e.key === 'cow' ? 30 : it.e ? charTop(it.e.key) + 2 : 26; drawPrompt(ctx, it.x, it.y - big - 4, T(it.lab), it.e && it.e.name ? T(it.e.name) : null); } }
+  }
 }
 function drawPrompt(ctx, x, y, label, name) {
-  ctx.font = '600 7px system-ui, sans-serif'; ctx.textAlign = 'left';
+  ctx.font = '7px Tiny5, monospace'; ctx.textAlign = 'left';
   const key = G.touchMode ? '◉' : 'E'; const tw = ctx.measureText(label).width, w = tw + 15, h = 11, bob = Math.sin(G.t * 4) * 0.8;
   const X = Math.round(x - w / 2), Y = Math.round(y - h + bob);
-  ctx.fillStyle = 'rgba(18,15,13,0.88)'; ctx.beginPath(); ctx.roundRect(X, Y, w, h, 2.5); ctx.fill(); ctx.strokeStyle = 'rgba(214,170,100,0.7)'; ctx.lineWidth = 0.6; ctx.stroke();
-  ctx.fillStyle = '#e8b45a'; ctx.beginPath(); ctx.roundRect(X + 2, Y + 2, 7, 7, 1.5); ctx.fill(); ctx.fillStyle = '#1a1410'; ctx.font = 'bold 6px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(key, X + 5.5, Y + 7.6);
-  ctx.fillStyle = '#f2e6cf'; ctx.font = '600 7px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.fillText(label, X + 11.5, Y + 8);
-  if (name) { ctx.font = '600 6.5px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(name, x, Y - 3); ctx.fillStyle = '#ffd890'; ctx.fillText(name, x, Y - 3); }
+  ctx.fillStyle = 'rgba(18,15,13,0.88)'; ctx.beginPath(); ctx.rect(X, Y, w, h); ctx.fill(); ctx.strokeStyle = 'rgba(214,170,100,0.7)'; ctx.lineWidth = 0.6; ctx.stroke();
+  ctx.fillStyle = '#e8b45a'; ctx.beginPath(); ctx.rect(X + 2, Y + 2, 7, 7); ctx.fill(); ctx.fillStyle = '#1a1410'; ctx.font = '6px Tiny5, monospace'; ctx.textAlign = 'center'; ctx.fillText(key, X + 5.5, Y + 7.6);
+  ctx.fillStyle = '#f2e6cf'; ctx.font = '7px Tiny5, monospace'; ctx.textAlign = 'left'; ctx.fillText(label, X + 11.5, Y + 8);
+  if (name) { ctx.font = '6.5px Tiny5, monospace'; ctx.textAlign = 'center'; ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(name, x, Y - 3); ctx.fillStyle = '#ffd890'; ctx.fillText(name, x, Y - 3); }
 }
 function drawEnt(ctx, e) {
   const key = e.key; let anim = e.anim, dir = e.dir;
@@ -126,8 +150,8 @@ function drawEnt(ctx, e) {
   const fr = charFrame(key, dir, anim, e.at);
   const flip = e.dir === 'side' ? e.flip : false;
   ctx.globalAlpha = e.alpha;
-  drawSpr(ctx, fr, e.x, e.y, CHARS[key].type === 'q' ? e.flip : flip, e.alpha);
-  if (e.hit > 0) { ctx.globalCompositeOperation = 'lighter'; drawSpr(ctx, fr, e.x, e.y, CHARS[key].type === 'q' ? e.flip : flip, e.hit * 3); ctx.globalCompositeOperation = 'source-over'; }
+  drawSpr(ctx, fr, e.x, e.y, CHARS[key].type !== 'h' ? e.flip : flip, e.alpha);
+  if (e.hit > 0) { ctx.globalCompositeOperation = 'lighter'; drawSpr(ctx, fr, e.x, e.y, CHARS[key].type !== 'h' ? e.flip : flip, e.hit * 3); ctx.globalCompositeOperation = 'source-over'; }
   ctx.globalAlpha = 1;
   // player's equipped firearm drawn when idle/walking with a gun
   if (e === G.player && G.fishing) { D.line(ctx, [[e.x + 4, e.y - 12], [e.x + 6, e.y - 30]], OUT, 1.4); D.line(ctx, [[e.x + 4, e.y - 12], [e.x + 6, e.y - 30]], '#8a5a30', 0.8); }
@@ -178,6 +202,6 @@ function drawParticles(ctx, glow) {
     else if (p.k === 'dust') { ctx.fillStyle = `rgba(150,130,100,${a * 0.4})`; ctx.beginPath(); ctx.arc(p.x, p.y, 1.5 + (1 - a) * 2, 0, TAU); ctx.fill(); }
     else if (p.k === 'heart') { if (p.max - p.life < (p.d || 0)) continue; ctx.globalAlpha = a; ctx.fillStyle = '#ff5a6a'; ctx.font = '8px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('❤', p.x, p.y); ctx.globalAlpha = 1; }
     else if (p.k === 'icon') { ctx.globalAlpha = clamp(a * 2, 0, 1); ctx.drawImage(ICON[p.id], p.x - 6, p.y - 6, 12, 12); ctx.globalAlpha = 1; }
-    else if (p.k === 'coin') { ctx.globalAlpha = clamp(a * 2, 0, 1); D.ell(ctx, p.x, p.y, 2.6, 2.6, '#f0c040', OUT, 0.6); D.ell(ctx, p.x - 0.6, p.y - 0.6, 0.9, 0.9, '#fff0a0', null); ctx.font = 'bold 7px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffd860'; ctx.fillText('+' + p.val, p.x + 4, p.y + 2.5); ctx.globalAlpha = 1; }
+    else if (p.k === 'coin') { ctx.globalAlpha = clamp(a * 2, 0, 1); D.ell(ctx, p.x, p.y, 2.6, 2.6, '#f0c040', OUT, 0.6); D.ell(ctx, p.x - 0.6, p.y - 0.6, 0.9, 0.9, '#fff0a0', null); ctx.font = '7px Tiny5, monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffd860'; ctx.fillText('+' + p.val, p.x + 4, p.y + 2.5); ctx.globalAlpha = 1; }
   }
 }

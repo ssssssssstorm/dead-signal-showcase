@@ -1,0 +1,125 @@
+'use strict';
+// ===== Pixel-art pipeline =====
+// The art is authored as vector shapes (S px/unit). At boot every baked sprite, the ground and the pond bed
+// are reduced onto a true pixel grid (PD px per world unit), alpha-thresholded, snapped to one shared
+// limited palette (median-cut) and given a crisp 1px dark outline. The world is then rendered into a
+// low-res buffer (~640x360) and upscaled with nearest-neighbour at an integer factor.
+const PD = 0.75;                 // art pixels per world unit (player ~22px tall, tile 24px)
+let XPAL = null, PAL_LUT = null;  // palette [[r,g,b]...], LUT 32^3 -> packed rgb
+const OUTLINE_RGB = [22, 14, 20];
+function _down(src, sw, sh, dw, dh, dx = 0, dy = 0) {
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(dw)); c.height = Math.max(1, Math.ceil(dh)); const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, src.width, src.height, dx, dy, sw, sh); return c;
+}
+// reduce one sprite in place: keeps drawSpr / drawImage(spr.c, x-ax, y-ay, w, h) semantics but 1:1 on the pixel grid
+function pixelSpr(spr) {
+  if (!spr || !spr.c || spr._px) return;
+  const ax = spr.ax || 0, ay = spr.ay || 0;
+  const apx = Math.round(ax * PD), apy = Math.round(ay * PD);
+  const offX = apx - ax * PD, offY = apy - ay * PD;
+  const dw = Math.max(1, Math.ceil(spr.w * PD + offX + 0.5)), dh = Math.max(1, Math.ceil(spr.h * PD + offY + 0.5));
+  // 4x supersample on the target grid, then pick a representative (non-blended) colour per 4x4 block
+  const K = 4, hi = _down(spr.c, spr.w * PD * K, spr.h * PD * K, dw * K, dh * K, offX * K, offY * K);
+  const sd = hi.getContext('2d').getImageData(0, 0, dw * K, dh * K).data, HW = dw * K;
+  const c = document.createElement('canvas'); c.width = dw; c.height = dh; const x = c.getContext('2d', { willReadFrequently: true }); const im = x.createImageData(dw, dh), d = im.data;
+  const thr = spr.thin ? 4 : 7;
+  for (let y = 0; y < dh; y++) for (let xx = 0; xx < dw; xx++) {
+    let n = 0, r = 0, g = 0, b = 0, nd = 0, dr = 0, dg = 0, db = 0, dl = 1e9;
+    for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) { const k = ((y * K + j) * HW + xx * K + i) * 4; if (sd[k + 3] < 128) continue; n++; const R0 = sd[k], G0 = sd[k + 1], B0 = sd[k + 2]; r += R0; g += G0; b += B0; const l = R0 * 0.3 + G0 * 0.59 + B0 * 0.11; if (l < 42) { nd++; if (l < dl) { dl = l; dr = R0; dg = G0; db = B0; } } }
+    const o = (y * dw + xx) * 4; if (n < thr) continue;
+    if (nd >= 5) { d[o] = dr; d[o + 1] = dg; d[o + 2] = db; d[o + 3] = 255; continue; }
+    r /= n; g /= n; b /= n; let best = 1e9;
+    for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) { const k = ((y * K + j) * HW + xx * K + i) * 4; if (sd[k + 3] < 128) continue; const R0 = sd[k], G0 = sd[k + 1], B0 = sd[k + 2]; if (R0 * 0.3 + G0 * 0.59 + B0 * 0.11 < 42) continue; const e = (R0 - r) ** 2 + (G0 - g) ** 2 + (B0 - b) ** 2; if (e < best) { best = e; d[o] = R0; d[o + 1] = G0; d[o + 2] = B0; d[o + 3] = 255; } }
+  }
+  x.putImageData(im, 0, 0);
+  spr.c = c; spr.ax = apx / PD; spr.ay = apy / PD; spr.w = dw / PD; spr.h = dh / PD; spr._px = 1;
+}
+function collectSprs(root, out, seen, depth = 0) {
+  if (!root || typeof root !== 'object' || seen.has(root) || depth > 6) return; seen.add(root);
+  if (root.c && root.c.getContext && typeof root.w === 'number') { out.push(root); }
+  if (root instanceof HTMLCanvasElement) return;
+  for (const k of Object.keys(root)) { const v = root[k]; if (v && typeof v === 'object') collectSprs(v, out, seen, depth + 1); }
+}
+// ---- palette (median cut over the reduced art) ----
+function medianCut(px, n) {
+  let boxes = [px];
+  while (boxes.length < n) {
+    let bi = -1, bs = -1, bc = 0;
+    boxes.forEach((b, i) => { if (b.length < 2) return; for (let c = 0; c < 3; c++) { let lo = 255, hi = 0; for (let j = 0; j < b.length; j += 3) { const v = b[j][c]; if (v < lo) lo = v; if (v > hi) hi = v; } const s = (hi - lo) * (c === 1 ? 1.2 : 1) * Math.sqrt(b.length); if (s > bs) { bs = s; bi = i; bc = c; } } });
+    if (bi < 0) break; const b = boxes[bi]; b.sort((p, q) => p[bc] - q[bc]); const m = b.length >> 1; boxes.splice(bi, 1, b.slice(0, m), b.slice(m));
+  }
+  return boxes.map(b => { let r = 0, g = 0, bl = 0; for (const p of b) { r += p[0]; g += p[1]; bl += p[2]; } return [r / b.length | 0, g / b.length | 0, bl / b.length | 0]; });
+}
+function buildPalette(canvases, n) {
+  const px = [];
+  for (const c of canvases) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const step = Math.max(1, Math.floor(d.length / 4 / 3000)) * 4; for (let i = 0; i < d.length; i += step) if (d[i + 3] > 160) px.push([d[i], d[i + 1], d[i + 2]]); }
+  const pal = medianCut(px, n);
+  // add fixed anchors: outline, deep night, highlight
+  pal.push(OUTLINE_RGB, [10, 8, 14], [244, 232, 208], [255, 214, 120], [232, 90, 40], [196, 255, 120]);
+  return pal;
+}
+function buildLUT() {
+  PAL_LUT = new Uint32Array(32768);
+  for (let r = 0; r < 32; r++) for (let g = 0; g < 32; g++) for (let b = 0; b < 32; b++) {
+    const R = r * 8 + 4, Gc = g * 8 + 4, B = b * 8 + 4; let best = 0, bd = 1e9;
+    for (let i = 0; i < XPAL.length; i++) { const p = XPAL[i]; const rm = (R + p[0]) / 2; const dr = R - p[0], dg = Gc - p[1], db = B - p[2]; const d = (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db; if (d < bd) { bd = d; best = i; } }
+    const p = XPAL[best]; PAL_LUT[(r << 10) | (g << 5) | b] = p[0] | (p[1] << 8) | (p[2] << 16);
+  }
+}
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => v / 16 - 0.5);
+// snap a canvas to the palette; opts: outline (1px inner dark rim), dither (ordered, amplitude in 0..255), solid (no alpha)
+function quantize(c, opts = {}) {
+  const x = c.getContext('2d'), W = c.width, H = c.height, im = x.getImageData(0, 0, W, H), d = im.data;
+  const sat = opts.sat || 1.12, con = opts.con || 1.06, dith = opts.dither || 0;
+  for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
+    const i = (y * W + xx) * 4; let a = d[i + 3];
+    if (!opts.solid) { if (a < 128) { d[i + 3] = 0; continue; } d[i + 3] = 255; if (a < 250) { const k = 255 / a; d[i] = Math.min(255, d[i] * k); d[i + 1] = Math.min(255, d[i + 1] * k); d[i + 2] = Math.min(255, d[i + 2] * k); } }
+    let r = d[i], g = d[i + 1], b = d[i + 2]; const l = (r * 0.3 + g * 0.59 + b * 0.11);
+    r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat; r = 128 + (r - 128) * con; g = 128 + (g - 128) * con; b = 128 + (b - 128) * con;
+    if (dith) { const t = BAYER4[(y & 3) * 4 + (xx & 3)] * dith; r += t; g += t; b += t; }
+    r = r < 0 ? 0 : r > 255 ? 255 : r; g = g < 0 ? 0 : g > 255 ? 255 : g; b = b < 0 ? 0 : b > 255 ? 255 : b;
+    const p = PAL_LUT[((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)]; d[i] = p & 255; d[i + 1] = (p >> 8) & 255; d[i + 2] = (p >> 16) & 255;
+  }
+  if (opts.outline && W > 4 && H > 4) {
+    const op = (xx, y) => xx >= 0 && y >= 0 && xx < W && y < H && d[(y * W + xx) * 4 + 3] > 0;
+    const edge = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) if (op(xx, y) && (!op(xx - 1, y) || !op(xx + 1, y) || !op(xx, y - 1) || !op(xx, y + 1))) edge[y * W + xx] = 1;
+    for (let k = 0; k < W * H; k++) if (edge[k]) { const i = k * 4; const lum = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; if (lum > 200 && opts.keepLight) continue; const m = 0.78; const r = d[i] * (1 - m) + OUTLINE_RGB[0] * m, g = d[i + 1] * (1 - m) + OUTLINE_RGB[1] * m, b = d[i + 2] * (1 - m) + OUTLINE_RGB[2] * m; const p = PAL_LUT[((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)]; d[i] = p & 255; d[i + 1] = (p >> 8) & 255; d[i + 2] = (p >> 16) & 255; }
+  }
+  if (opts.rim && W > 6 && H > 6) {
+    // light from top-left: pixels whose up/left neighbour is empty or outline get one ramp step lighter
+    const src = new Uint8ClampedArray(d); const A = (xx, y) => xx < 0 || y < 0 || xx >= W || y >= H ? 0 : src[(y * W + xx) * 4 + 3];
+    const dark = (xx, y) => { const i = (y * W + xx) * 4; return src[i] + src[i + 1] + src[i + 2] < 110; };
+    for (let y = 1; y < H - 1; y++) for (let xx = 1; xx < W - 1; xx++) { const i = (y * W + xx) * 4; if (!src[i + 3] || dark(xx, y)) continue;
+      const up = !A(xx, y - 1) || dark(xx, y - 1), lf = !A(xx - 1, y) || dark(xx - 1, y);
+      if (up && (lf || !A(xx, y - 2) || dark(xx, y - 2))) { const r = d[i] + (255 - d[i]) * 0.28 + 6, g = d[i + 1] + (240 - d[i + 1]) * 0.26, b = d[i + 2] + (200 - d[i + 2]) * 0.18; const q = PAL_LUT[((Math.min(255, r) >> 3) << 10) | ((Math.min(255, g) >> 3) << 5) | (Math.min(255, b) >> 3)]; d[i] = q & 255; d[i + 1] = (q >> 8) & 255; d[i + 2] = (q >> 16) & 255; } }
+  }
+  x.putImageData(im, 0, 0); return c;
+}
+// scatter pixel grass clusters on the quantized ground
+function grassClusters(c) {
+  const x = c.getContext('2d', { willReadFrequently: true }), W = c.width, H = c.height, im = x.getImageData(0, 0, W, H), d = im.data; const r = R.make(77);
+  const set = (xx, y, k) => { if (xx < 0 || y < 0 || xx >= W || y >= H) return; const i = (y * W + xx) * 4; const R0 = d[i], G0 = d[i + 1], B0 = d[i + 2]; if (!(G0 > R0 + 4 && G0 > B0 + 4)) return; let rr, gg, bb; if (k > 0) { rr = R0 + 22; gg = G0 + 26; bb = B0 + 8; } else { rr = R0 * 0.72; gg = G0 * 0.74; bb = B0 * 0.8; } const q = PAL_LUT[((Math.min(255, rr) >> 3) << 10) | ((Math.min(255, gg) >> 3) << 5) | (Math.min(255, bb) >> 3)]; d[i] = q & 255; d[i + 1] = (q >> 8) & 255; d[i + 2] = (q >> 16) & 255; };
+  const shapes = [[[0, 0], [1, -1], [2, 0]], [[0, 0], [0, -1], [1, -2], [2, -1], [2, 0]], [[0, 0], [1, -1]], [[0, 0], [1, 0], [1, -1], [2, 0], [3, -1]], [[0, 0]]];
+  for (let n = 0; n < W * H / 26; n++) { const xx = r.int(0, W - 1), y = r.int(0, H - 1), s = shapes[r.int(0, shapes.length - 1)], k = r() < 0.55 ? 1 : -1; for (const [a, b] of s) set(xx + a, y + b, k); if (k > 0 && r() < 0.5) for (const [a, b] of s) set(xx + a, y + b + 1, -1); }
+  x.putImageData(im, 0, 0);
+}
+function pixelizeWorld() {
+  const t0 = performance.now();
+  const sprs = [], seen = new Set();
+  collectSprs(SPR, sprs, seen); const charN = sprs.length; collectSprs(ENV, sprs, seen); for (const b of W.buildings) collectSprs(b.spr, sprs, seen);
+  for (const s of sprs) pixelSpr(s);
+  // ground + pond bed
+  const gw = Math.round(WW * PD), gh = Math.round(WH * PD);
+  GROUND = _down(GROUND, gw, gh, gw, gh);
+  const pb = PONDBED; const px0 = Math.floor(pb.x * PD), py0 = Math.floor(pb.y * PD), pw = Math.ceil((pb.x + pb.w) * PD) - px0, ph = Math.ceil((pb.y + pb.h) * PD) - py0;
+  PONDBED = { c: _down(pb.c, pb.w * PD, pb.h * PD, pw, ph, pb.x * PD - px0, pb.y * PD - py0), x: px0 / PD, y: py0 / PD, w: pw / PD, h: ph / PD };
+  // icons: 24px pixel icons
+  for (const id of Object.keys(ICON)) { ICON[id] = _down(ICON[id], 24, 24, 24, 24); }
+  // palette from everything
+  XPAL = buildPalette([...sprs.filter((s, i) => i % 3 === 0).map(s => s.c), GROUND, ...Object.values(ICON)], 58); buildLUT();
+  for (let i = 0; i < sprs.length; i++) { const s = sprs[i]; quantize(s.c, { outline: !s.noOutline && s.c.width > 5 && s.c.height > 5, rim: true }); }
+  quantize(GROUND, { solid: true, dither: 0, sat: 1.08, con: 1.1 }); grassClusters(GROUND);
+  quantize(PONDBED.c, { dither: 18 });
+  for (const id of Object.keys(ICON)) { quantize(ICON[id], { outline: true, keepLight: true }); try { ICON_URL[id] = ICON[id].toDataURL('image/png'); } catch (e) {} }
+  console.log('pixelize ms', Math.round(performance.now() - t0), 'sprites', sprs.length, 'chars', charN, 'palette', XPAL.length);
+}

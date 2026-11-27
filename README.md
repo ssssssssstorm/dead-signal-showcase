@@ -45,16 +45,22 @@ Open `index.html` in a browser. There is no build step and there are no dependen
 - **Audio:** procedural WebAudio ambience (wind, fire, water, crickets, music pad) and sound effects.
 
 ## Tech
-- Plain JavaScript and Canvas 2D, with no engine.
-- Every sprite is drawn in code at startup and cached into canvases. There are no external image or audio assets.
-- The whole build is about 0.3 MB.
-- Lighting works like this:
-  - A half-resolution lightmap (ambient colour plus additive lights) is multiplied over the scene.
-  - Then an additive glow pass runs.
-  - The ambient colour follows the in-game time of day.
+- Plain JavaScript and Canvas 2D, with no engine and no dependencies.
+- Every sprite is drawn in code at startup and cached into canvases. There are no external image or audio assets (the only third-party file is the pixel font).
+- The whole build is about 0.8 MB (about half of that is the font).
+
+### Pixel-art pipeline (`js/pixel.js`, `js/render.js`)
+- The world is rendered into a **low-res buffer** (about 640×360 on a 1080p screen) and upscaled to the screen with **nearest-neighbor integer scaling** (3×/4×, chosen per screen).
+- At boot every code-drawn sprite is **pixelized**: it is supersampled 4× on the target pixel grid and each pixel takes a representative (non-blended) colour, so there is no anti-aliasing.
+- A **64-colour palette** (median cut plus anchor colours) is built from the art itself. Every sprite, icon and the ground are quantized to it, with a 1 px dark outline and a top-left rim light on sprites.
+- Grass gets pixel tufts and clusters.
+- Lighting is a darkness overlay plus warm light pools. Both the lightmap and the glow pass are **banded into stepped rings**, so light reads as pixel art too.
+- The ambient colour follows the in-game time of day.
+- The UI uses 9-slice pixel frames generated in code and the **Tiny5** pixel font, which has full Cyrillic (SIL Open Font License, see `fonts/OFL-Tiny5.txt`).
 
 | Folder | Contents |
 |---|---|
-| `js/` | Game and art code |
+| `js/` | Game, art (`art_*.js`), pixelization and render code |
 | `css/` | UI styles |
+| `fonts/` | Tiny5 pixel font and its licence |
 | `dev/` | Art sheets used during development |

@@ -36,7 +36,7 @@ function questDone(id) { const q = G.quests.find(q => q.id === id && !q.done); i
 // ---------- movement / collision ----------
 function boxFree(x, y) { for (const [dx, dy] of [[-4, -2], [4, -2], [-4, 2], [4, 2], [0, -2], [0, 2]]) if (solidAt(x + dx, y + dy)) return false; return true; }
 function moveEnt(e, dx, dy) { let m = 0; if (boxFree(e.x + dx, e.y)) { e.x += dx; m += Math.abs(dx); } if (boxFree(e.x, e.y + dy)) { e.y += dy; m += Math.abs(dy); } return m; }
-function faceTo(e, dx, dy) { if (Math.abs(dx) > Math.abs(dy) * 0.9) { e.dir = 'side'; e.flip = dx < 0; } else e.dir = dy > 0 ? 'down' : 'up'; if (CHARS[e.key].type === 'q' && Math.abs(dx) > 0.01) e.flip = dx < 0; }
+function faceTo(e, dx, dy) { if (Math.abs(dx) > Math.abs(dy) * 0.9) { e.dir = 'side'; e.flip = dx < 0; } else e.dir = dy > 0 ? 'down' : 'up'; if (CHARS[e.key].type !== 'h' && Math.abs(dx) > 0.01) e.flip = dx < 0; }
 function surfaceAt(x, y) { const L = LODGE; if (x > L.x && x < L.x + L.w && y > L.y && y < L.y + L.h) return 'wood'; if (Math.abs(x - W.pier.x) < 9 && y > W.pier.y0 - 4 && y < W.pier.y0 + W.pier.len + 4) return 'wood'; if (Math.abs(y - roadY(x)) < 40) return 'road'; if (distPath(x, y) < 0) return 'dirt'; return 'grass'; }
 function insideBuilding(x, y) { for (const b of W.buildings) if (b.enter && x > b.x + 4 && x < b.x + b.w - 4 && y > b.y + 4 && y < b.y + b.h + 2) return b; return null; }
 // ---------- player ----------

@@ -6,16 +6,16 @@ function step(dt) { const inp = DEMO ? autopilot(dt) : (G.started ? keyInput() :
 function computeView() {
   const cssW = Math.max(1, window.innerWidth), cssH = Math.max(1, window.innerHeight);
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const maxPx = 2400000; if (cssW * cssH * dpr * dpr > maxPx) dpr = Math.sqrt(maxPx / (cssW * cssH));
+  const maxPx = 3300000; if (cssW * cssH * dpr * dpr > maxPx) dpr = Math.sqrt(maxPx / (cssW * cssH));
   const pw = Math.round(cssW * dpr), ph = Math.round(cssH * dpr);
   const short = Math.min(pw, ph), portrait = ph > pw;
-  // world zoom: ~460 units on the short side (landscape) / ~300 units wide (portrait), snapped to 0.25 steps
-  let z = portrait ? pw / 290 : short / 410; z = Math.max(1, Math.round(z * 4) / 4);
-  return { cssW, cssH, pw, ph, z };
+  // integer pixel scale: low-res buffer ~300-360 art px on the short side (landscape) / ~290 wide (portrait)
+  let P = portrait ? Math.round(pw / 300) : Math.round(short / 330); P = Math.max(1, P);
+  return { cssW, cssH, pw, ph, z: P, P };
 }
 function boot() {
   const t0 = performance.now();
-  bakeAllChars(); bakeAllEnv(); bakeIcons(); buildWorld(); GROUND = paintGround(); PONDBED = paintPondBed(); initGame();
+  bakeAllChars(); bakeAllEnv(); bakeIcons(); buildWorld(); GROUND = paintGround(); PONDBED = paintPondBed(); pixelizeWorld(); initGame();
   setupRender(document.getElementById('screen'));
   console.log('boot ms', Math.round(performance.now() - t0));
   G.ambLog = [];

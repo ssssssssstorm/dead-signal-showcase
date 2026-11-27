@@ -48,7 +48,8 @@ const D = {
   },
 };
 // bake a sprite: draw fn in units, returns {c, w, h, ax, ay} (anchor in units)
-function bake(w, h, ax, ay, fn) { const [c, x] = mkCanvas(w * S, h * S); x.scale(S, S); fn(x, w, h); return { c, w, h, ax, ay }; }
+const SB = 3; // sprite bake resolution (4x the pixel grid, reduced later by pixel.js)
+function bake(w, h, ax, ay, fn) { const [c, x] = mkCanvas(w * SB, h * SB); x.scale(SB, SB); fn(x, w, h); return { c, w, h, ax, ay }; }
 function drawSpr(ctx, spr, x, y, flip = false, alpha = 1) {
   if (!spr) return; if (alpha <= 0) return;
   if (alpha < 1) ctx.globalAlpha = alpha;
