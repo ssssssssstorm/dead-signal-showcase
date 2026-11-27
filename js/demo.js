@@ -2,13 +2,23 @@
 // ===== Scripted demo autopilot (used by ?demo and the deterministic ?record video capture) =====
 const SCRIPT = [
   { menu: 2.6 },
-  { startGame: 1 }, { wait: 2.3 }, { closePanel: 1 }, { wait: 0.4 },
-  { to: [800, 1078] }, { fight: 'zombie', max: 4.5 }, { wait: 0.3 },
-  { to: [930, 1040], run: 1 }, { to: [940, 760], run: 1 }, { speed: 4 }, { to: [920, 676] }, { face: 'up' }, { interact: 1, hold: 2.4, pick: 0 }, { speed: 1 },
-  { cut: [520, 548], dir: 'up' }, { to: [520, 470] }, { to: [474, 470] }, { face: 'left' }, { interact: 1 }, { wait: 2.0 }, { panel: 'inv', hold: 2.2 },
-  { cut: [1396, 846], dir: 'up' }, { to: [1400, 778] }, { face: 'up' }, { interact: 1 }, { waitFish: 1 }, { wait: 1.0 },
-  { cut: [1530, 540], dir: 'up' }, { quick: 1 }, { to: [1545, 500] }, { fight: 'any', max: 6.5 }, { wait: 0.2 },
-  { panel: 'bestiary', tab: 'monsters', hold: 2.8 }, { tab: 'animals', hold: 1.6 }, { tab: 'items', hold: 2.6 }, { closePanel: 1 },
+  { startGame: 1 }, { wait: 2.0 }, { closePanel: 1 }, { wait: 0.3 },
+  // bat on the wolves (melee: wind-up, swing arc, follow-through)
+  { quick: 0 }, { fight: 'wolf', max: 5.5 }, { wait: 0.3 },
+  // camp: cabin in frame, run in, feed the dog (throw animation)
+  { cut: [930, 742], dir: 'up' }, { cam: [1000, 566] }, { to: [940, 700], run: 1 }, { cam: [995, 600] }, { to: [990, 668] }, { face: 'right' }, { interact: 1 }, { wait: 1.3 },
+  { to: [1040, 700], run: 1 }, { cam: null },
+  // garden: watering can (tilt + drops)
+  { cut: [322, 676], dir: 'down' }, { to: [322, 716] }, { to: [330, 836] }, { to: [308, 832] }, { face: 'left' }, { interact: 1 }, { wait: 1.4 },
+  // pier: rod (cast, idle bob, reel)
+  { cut: [1396, 846], dir: 'up' }, { to: [1400, 778] }, { face: 'up' }, { interact: 1 }, { waitFish: 1 }, { wait: 0.6 },
+  // road: pistol on the bandits (aim, flash, recoil, shell)
+  { cut: [1130, 1072], dir: 'side' }, { quick: 1 }, { fight: 'bandit', max: 6 }, { wait: 0.3 },
+  // cave: rifle bursts on the boss
+  { cut: [1530, 540], dir: 'up' }, { quick: 2 }, { to: [1520, 424] }, { fight: 'any', max: 3 }, { fight: 'boss', max: 5.5 }, { wait: 0.2 },
+  // medkit: select, then use
+  { quick: 6 }, { wait: 0.4 }, { quick: 6 }, { wait: 1.1 },
+  { panel: 'bestiary', tab: 'chars', hold: 3.0 }, { tab: 'monsters', hold: 1.8 }, { tab: 'animals', hold: 1.6 }, { closePanel: 1 },
   { end: 3.2 },
 ];
 const Auto = { i: 0, t: 0, stuck: 0, last: null, ended: false, endT: 0, fade: 0 };
@@ -23,6 +33,7 @@ function autopilot(dt) {
   else if (st.startGame) { UI.startGame(true); UI.welcome(); next(); }
   else if (st.closePanel) { UI.closePanel(); next(); }
   else if (st.face) { if (st.face === 'left' || st.face === 'right') { p.dir = 'side'; p.flip = st.face === 'left'; } else p.dir = st.face; next(); }
+  else if (st.cam !== undefined) { G.camOverride = st.cam; next(); }
   else if (st.quick !== undefined) { useQuick(st.quick); next(); }
   else if (st.panel) { if (!st._o) { st._o = 1; UI.btab = st.tab || UI.btab; UI.toggle(st.panel); } if (Auto.t >= st.hold) { if (!SCRIPT[Auto.i + 1] || !SCRIPT[Auto.i + 1].tab) UI.closePanel(); next(); } }
   else if (st.tab) { if (!st._o) { st._o = 1; UI.btab = st.tab; UI.renderBestiary(); } if (Auto.t >= st.hold) next(); }
@@ -32,7 +43,7 @@ function autopilot(dt) {
     else if (G.dialog) { if (Auto.t > st.hold) { const o = G.dialog.opts[st.pick || 0]; ev('click'); o.f(); UI.closeDialog(); next(); } }
     else if (Auto.t > 0.1) next();
   }
-  else if (st.waitFish) { if (!G.fishing && Auto.t > 0.3) next(); }
+  else if (st.waitFish) { if (!G.fishing && Auto.t > 0.9) next(); }
   else if (st.fight) {
     let tgt = null, bd = 1e9; for (const e of G.ents) { if (e.kind !== 'enemy' || e.dead) continue; if (st.fight !== 'any' && e.key !== st.fight) continue; const d = Math.hypot(e.x - p.x, e.y - p.y); if (d < bd) { bd = d; tgt = e; } }
     if (!tgt || Auto.t > st.max || bd > 260) next();
@@ -74,8 +85,8 @@ function demoOverlay() {
 }
 function setupRecord() {
   G.started = true; G.godMode = true; document.body.classList.add('rec');
-  const p = G.player; p.x = 720; p.y = 1078; p.dir = 'side';
-  const z = G.ents.find(e => e.key === 'zombie'); z.x = z.hx = 870; z.y = z.hy = 1060;
+  const p = G.player; p.x = 560; p.y = 1196; p.dir = 'side'; G.ammo = 40;
+  const wv = G.ents.filter(e => e.key === 'wolf'); if (wv[0]) { wv[0].x = wv[0].hx = 640; wv[0].y = wv[0].hy = 1204; }
   const fd = document.createElement('div'); fd.id = 'fade'; fd.innerHTML = `<div><div class="logo">${SVG.signal}<span>DEAD SIGNAL</span></div><div class="tagline">${LANG === 'ru' ? 'Графическое демо · HTML5' : 'Graphics showcase · HTML5'}</div></div>`; document.body.appendChild(fd);
   window.__stepN = (n) => { for (let i = 0; i < n; i++) step(1 / 60); render(); UI.frame(); demoOverlay(); return Auto.ended && Auto.endT >= Auto.endDur; };
   window.__audio = async (dur) => {

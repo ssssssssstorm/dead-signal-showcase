@@ -103,6 +103,52 @@ function grassClusters(c) {
   for (let n = 0; n < W * H / 26; n++) { const xx = r.int(0, W - 1), y = r.int(0, H - 1), s = shapes[r.int(0, shapes.length - 1)], k = r() < 0.55 ? 1 : -1; for (const [a, b] of s) set(xx + a, y + b, k); if (k > 0 && r() < 0.5) for (const [a, b] of s) set(xx + a, y + b + 1, -1); }
   x.putImageData(im, 0, 0);
 }
+// hand-placed pixel dirt: clustered tones, ragged grass edge, pebbles and cracks (replaces soft blob clearing)
+function pixelDirt(c, cx, cy, rx, ry) {
+  const x = c.getContext('2d', { willReadFrequently: true }), X0 = Math.floor((cx - rx - 12) * PD), Y0 = Math.floor((cy - ry - 12) * PD), W = Math.ceil((rx + 12) * 2 * PD), H = Math.ceil((ry + 12) * 2 * PD);
+  const im = x.getImageData(X0, Y0, W, H), d = im.data, r = R.make(91);
+  const snap = (h) => { const v = parseInt(h.slice(1), 16); const q = PAL_LUT[(((v >> 16) >> 3) << 10) | ((((v >> 8) & 255) >> 3) << 5) | ((v & 255) >> 3)]; return [q & 255, (q >> 8) & 255, (q >> 16) & 255]; };
+  const T = ['#4c3c2a', '#5c4a32', '#6a563a', '#7a6444', '#8a7450'].map(snap), GR = ['#3e5a2a', '#4e6c30'].map(snap), PB = ['#a09480', '#6a6058', '#3a302a'].map(snap);
+  const inside = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const wx = (X0 + i) / PD, wy = (Y0 + j) / PD, dd = Math.hypot((wx - cx) / rx, (wy - cy) / ry);
+    const edge = 0.78 + vnoise(wx / 11, wy / 11, 5) * 0.32 + vnoise(wx / 3.5, wy / 3.5, 6) * 0.12;
+    if (dd > edge) continue; inside[j * W + i] = 1;
+    // tone: big soft clusters + small clumps, banded (no dither), darker toward the rim, lighter where trampled near the fire
+    let v = vnoise(wx / 7, wy / 7, 7) * 0.65 + vnoise(wx / 2.6, wy / 2.6, 8) * 0.35 + (0.5 - dd) * 0.35;
+    const k = v < 0.32 ? 0 : v < 0.45 ? 1 : v < 0.6 ? 2 : v < 0.74 ? 3 : 4; let col = T[k];
+    if (edge - dd < 0.07 && vnoise(wx / 2, wy / 2, 9) > 0.45) col = GR[(i + j) & 1]; // grass creeping onto the dirt
+    const o = (j * W + i) * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2];
+  }
+  const set = (i, j, col) => { if (i < 0 || j < 0 || i >= W || j >= H || !inside[j * W + i]) return; const o = (j * W + i) * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; };
+  // shadow pixel under each dirt-edge pixel that borders grass above (gives the clearing a slight sunken edge)
+  for (let j = 1; j < H; j++) for (let i = 0; i < W; i++) if (inside[j * W + i] && !inside[(j - 1) * W + i]) set(i, j, T[0]);
+  // pebbles: light top, dark underside
+  for (let n = 0; n < 70; n++) { const i = r.int(0, W - 1), j = r.int(0, H - 1); if (!inside[j * W + i]) continue; const big = r() < 0.3; set(i, j, PB[0]); if (big) { set(i + 1, j, PB[0]); set(i, j + 1, PB[1]); set(i + 1, j + 1, PB[1]); set(i, j + 2, PB[2]); set(i + 1, j + 2, PB[2]); } else set(i, j + 1, PB[2]); }
+  // short cracks / footprints
+  for (let n = 0; n < 26; n++) { let i = r.int(0, W - 1), j = r.int(0, H - 1); if (!inside[j * W + i]) continue; const len = r.int(3, 6); for (let k = 0; k < len; k++) { set(i, j, T[0]); i += r() < 0.7 ? 1 : 0; j += r() < 0.35 ? (r() < 0.5 ? 1 : -1) : 0; } }
+  for (let n = 0; n < 18; n++) { const i = r.int(0, W - 3), j = r.int(0, H - 2); if (!inside[j * W + i]) continue; set(i, j, T[1]); set(i + 1, j, T[1]); set(i, j + 1, T[0]); set(i + 1, j + 1, T[0]); }
+  x.putImageData(im, X0, Y0);
+}
+// crisp foliage: scalloped leaf-clump pattern (dark crescent under each clump, light fleck on the lit side)
+function leafCrisp(c, trunkFrac) {
+  const x = c.getContext('2d', { willReadFrequently: true }), W = c.width, H = c.height, im = x.getImageData(0, 0, W, H), d = im.data, src = new Uint8ClampedArray(d);
+  const lum = (i) => src[i] * 0.3 + src[i + 1] * 0.59 + src[i + 2] * 0.11, A = (xx, y) => xx >= 0 && y >= 0 && xx < W && y < H && src[(y * W + xx) * 4 + 3] > 0 && lum((y * W + xx) * 4) > 34;
+  const put = (i, r, g, b) => { r = Math.max(0, Math.min(255, r)); g = Math.max(0, Math.min(255, g)); b = Math.max(0, Math.min(255, b)); const q = PAL_LUT[((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)]; d[i] = q & 255; d[i + 1] = (q >> 8) & 255; d[i + 2] = (q >> 16) & 255; };
+  const yMax = Math.round(H * (1 - trunkFrac)); let x0 = W, x1 = 0, y0 = H, y1 = 0;
+  for (let y = 0; y < yMax; y++) for (let xx = 0; xx < W; xx++) if (A(xx, y)) { x0 = Math.min(x0, xx); x1 = Math.max(x1, xx); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = Math.max(1, (x1 - x0) / 2), ry = Math.max(1, (y1 - y0) / 2);
+  const CX = 5, CY = 4, ctr = (gx, gy) => [gx * CX + 1 + hash2(gx, gy, 11) * (CX - 1), gy * CY + 1 + hash2(gx, gy, 12) * (CY - 1)];
+  for (let y = 0; y < yMax; y++) for (let xx = 0; xx < W; xx++) {
+    if (!A(xx, y)) continue; const i = (y * W + xx) * 4, gx = Math.floor(xx / CX), gy = Math.floor(y / CY);
+    let d1 = 1e9, d2 = 1e9, c1 = null;
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) { const c = ctr(gx + ox, gy + oy), dx = (xx - c[0]) / 1.25, dy = y - c[1], dd = dx * dx + dy * dy; if (dd < d1) { d2 = d1; d1 = dd; c1 = c; } else if (dd < d2) d2 = dd; }
+    const edge = Math.sqrt(d2) - Math.sqrt(d1), below = y > c1[1], lit = -(xx - cx) / rx * 0.45 - (y - cy) / ry * 0.75;
+    if (edge < 1.1 && below && A(xx, y + 1)) put(i, src[i] * 0.72, src[i + 1] * 0.74, src[i + 2] * 0.82); // clump underside shadow
+    else if (d1 < 1.3 && y < c1[1] && xx <= c1[0] + 0.5 && lit > -0.25) put(i, src[i] + 26, src[i + 1] + 24, src[i + 2] + 10); // lit fleck
+  }
+  x.putImageData(im, 0, 0);
+}
 function pixelizeWorld() {
   const t0 = performance.now();
   const sprs = [], seen = new Set();
@@ -116,9 +162,13 @@ function pixelizeWorld() {
   // icons: 24px pixel icons
   for (const id of Object.keys(ICON)) { ICON[id] = _down(ICON[id], 24, 24, 24, 24); }
   // palette from everything
-  XPAL = buildPalette([...sprs.filter((s, i) => i % 3 === 0).map(s => s.c), GROUND, PONDBED.c, ...Object.values(ICON)], 74); buildLUT();
-  for (let i = 0; i < sprs.length; i++) { const s = sprs[i]; quantize(s.c, { outline: !s.noOutline && s.c.width > 5 && s.c.height > 5, rim: true }); }
-  quantize(GROUND, { solid: true, dither: 0, sat: 1.08, con: 1.1 }); grassClusters(GROUND);
+  const base = sprs.filter(s => !s.hand); // hand-pixelled humans already use their own exact colours
+  XPAL = buildPalette([...base.filter((s, i) => i % 3 === 0).map(s => s.c), GROUND, PONDBED.c, ...Object.values(ICON)], 74);
+  if (typeof HUM !== 'undefined') for (const hx of HUM.COLORS) { const v = parseInt(hx.slice(1), 16), c = [v >> 16, (v >> 8) & 255, v & 255]; if (!XPAL.some(p => Math.abs(p[0] - c[0]) + Math.abs(p[1] - c[1]) + Math.abs(p[2] - c[2]) < 7)) XPAL.push(c); }
+  buildLUT();
+  for (let i = 0; i < sprs.length; i++) { const s = sprs[i]; if (s.hand) continue; quantize(s.c, { outline: !s.noOutline && s.c.width > 5 && s.c.height > 5, rim: true }); }
+  for (const t of ENV.leafy) leafCrisp(t.c, 0.42); for (const b of ENV.bushes) leafCrisp(b.c, 0);
+  quantize(GROUND, { solid: true, dither: 0, sat: 1.08, con: 1.1 }); grassClusters(GROUND); pixelDirt(GROUND, 960, 626, 112, 72);
   quantize(PONDBED.c, { dither: 18 });
   for (const id of Object.keys(ICON)) { quantize(ICON[id], { outline: true, keepLight: true }); try { ICON_URL[id] = ICON[id].toDataURL('image/png'); } catch (e) {} }
   console.log('pixelize ms', Math.round(performance.now() - t0), 'sprites', sprs.length, 'chars', charN, 'palette', XPAL.length);

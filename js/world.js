@@ -208,7 +208,7 @@ function paintGround() {
   ctx.fillStyle = D.rgrad(ctx, 1620, 340, 10, 120, [[0, 'rgba(60,56,50,0.85)'], [1, 'rgba(60,56,50,0)']]); ctx.fillRect(1490, 220, 260, 240);
   for (let i = 0; i < 120; i++) { const a = r() * TAU, dd = r() * 100; D.ell(ctx, 1620 + Math.cos(a) * dd, 360 + Math.sin(a) * dd * 0.6, r.range(0.8, 2.4), r.range(0.6, 1.6), r() < 0.5 ? '#6a6660' : '#4a4642', 'rgba(20,16,14,0.6)', 0.4); }
   // trampled dirt clearing around the campfire (warm ground for the fire light)
-  { const rc = R.make(33); for (let i = 0; i < 900; i++) { const a = rc() * TAU, d = Math.pow(rc(), 0.6); const x = 960 + Math.cos(a) * d * 104, y = 624 + Math.sin(a) * d * 66; if (rc() > 1.15 - d) D.ell(ctx, x, y, rc.range(3, 9), rc.range(2, 5), rc.pick(['#6e5a3c', '#7a6644', '#5e4e34', '#84704a', '#6a6040']), null); } }
+  // (the camp clearing itself is pixel-painted after quantization: pixelDirt() in pixel.js)
   // burn mark around campfire + bandit barrel
   for (const [x, y, rad] of [[960, 620, 40], [1268, 1030, 24]]) { ctx.fillStyle = D.rgrad(ctx, x, y, 2, rad, [[0, 'rgba(30,22,16,0.7)'], [0.6, 'rgba(60,46,30,0.4)'], [1, 'rgba(0,0,0,0)']]); ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2); }
   ctx.restore();

@@ -80,7 +80,7 @@ function render() {
       if (!b.enter || b.roofA > 0) { const e = sp.ext; ctx.globalAlpha = b.enter ? b.roofA : 1; ctx.drawImage(e.c, b.x - e.ax, b.y + b.h - e.ay, e.w, e.h); ctx.globalAlpha = 1; } }
   }
   // fishing line & bobber
-  if (G.fishing) { const f = G.fishing; const bob = f.bit ? Math.sin(G.t * 30) * 1.5 + 2 : Math.sin(G.t * 3) * 0.6; D.line(ctx, [[p.x + 6, p.y - 30], [f.bx + 6, f.by - 18], [f.bx, f.by + bob]], 'rgba(230,230,230,0.6)', 0.35); D.ell(ctx, f.bx, f.by + bob, 1.6, 1.2, '#e83a2a', OUT, 0.5); ctx.strokeStyle = 'rgba(200,220,230,0.35)'; ctx.lineWidth = 0.5; const rr = (G.t * 6) % 6; ctx.beginPath(); ctx.ellipse(f.bx, f.by + 1, 3 + rr, 1 + rr * 0.35, 0, 0, TAU); ctx.stroke(); }
+  if (G.fishing) { const f = G.fishing; const bob = f.bit ? Math.sin(G.t * 30) * 1.5 + 2 : Math.sin(G.t * 3) * 0.6; D.ell(ctx, f.bx, f.by + bob, 1.6, 1.2, '#e83a2a', OUT, 0.5); ctx.strokeStyle = 'rgba(200,220,230,0.35)'; ctx.lineWidth = 0.5; const rr = (G.t * 6) % 6; ctx.beginPath(); ctx.ellipse(f.bx, f.by + 1, 3 + rr, 1 + rr * 0.35, 0, 0, TAU); ctx.stroke(); }
   drawParticles(ctx, false);
   if (PAL_LUT) paletteFrame(LOW);
   // ---------- lighting ----------
@@ -96,6 +96,7 @@ function render() {
   addLight(W.fire.x, W.fire.y - 6, 52 * ff, [255, 220, 150], 0.9 * nk);
   addLight(W.barrelFire.x, W.barrelFire.y, 150 * (0.92 + fb * 0.1), [255, 130, 50], 0.85 * nk);
   for (const [x, y] of [[LODGE.x + LODGE.door - 21, LODGE.y + LODGE.h - 20], [485, 668], [1383, 832], [1142, 578]]) addLight(x, y + 12, 105, [255, 200, 120], 0.7 * nk * (0.96 + Math.sin(G.t * 3 + x) * 0.04));
+  { const p = G.player; if (p && G.started) addLight(p.x, p.y - 14, 62, [150, 175, 205], 0.42 * nk); } // faint moonlit halo keeps the player readable in dark areas
   if (!WINDOWS) WINDOWS = windowList();
   for (const wdw of WINDOWS) { addLight(wdw.x, wdw.fy + 16, 46, [255, 190, 110], 0.55 * nk); addLight(wdw.x, wdw.y, 22, [255, 200, 120], 0.6 * nk); }
   const lodge = W.buildings[0]; if (lodge.roofA < 1) { addLight(LODGE.x + 104, LODGE.y + 50, 150, [255, 196, 120], (1 - lodge.roofA) * 0.85 * nk); addLight(LODGE.x + 182, LODGE.y + 112, 60, [255, 140, 60], (1 - lodge.roofA) * 0.8 * nk * fb); }
@@ -145,17 +146,39 @@ function drawPrompt(ctx, x, y, label, name) {
   ctx.fillStyle = '#f2e6cf'; ctx.font = '7px Tiny5, monospace'; ctx.textAlign = 'left'; ctx.fillText(label, X + 11.5, Y + 8);
   if (name) { ctx.font = '6.5px Tiny5, monospace'; ctx.textAlign = 'center'; ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(name, x, Y - 3); ctx.fillStyle = '#ffd890'; ctx.fillText(name, x, Y - 3); }
 }
+function entFrame(e) {
+  const key = e.key, def = CHARS[key]; let dir = e.dir, flip = e.dir === 'side' ? e.flip : false;
+  if (def.type !== 'h') return { fr: charFrame(key, dir, e.dead ? 'idle' : e.anim, e.dead ? 0 : e.at), flip: e.flip };
+  const pl = e === G.player; let anim = e.anim, t = e.at, it = pl ? heldItem() : (def.hold || 'fist');
+  if (e.dead) { anim = 'die'; t = Math.min(3, e.deadT / 0.13); if (dir !== 'side') { dir = 'side'; flip = e.flip; } }
+  else if (pl && G.fishing) { anim = G.fishing.bit ? 'reel' : 'fish'; it = 'rod'; dir = 'up'; flip = false; t = G.t * (G.fishing.bit ? 12 : 2.5); }
+  else if (anim === 'attack') { it = pl ? (e.atkItem || it) : it; anim = 'atk'; const a = SPR[key][dir]['atk:' + it]; const n = a ? a.length : 1; t = Math.min(n - 1, Math.floor((e.atkP || 0) * n)); }
+  else if (e.hit > 0.04 || (pl && G.redT > 0.2)) { anim = 'hurt'; t = 0; }
+  else if (anim === 'walk' && e.run) anim = 'run';
+  return { fr: charFrame(key, dir, anim, t, it), flip };
+}
 function drawEnt(ctx, e) {
-  const key = e.key; let anim = e.anim, dir = e.dir;
-  if (G.fishing && e === G.player) { anim = 'idle'; dir = 'up'; }
-  const fr = charFrame(key, dir, anim, e.at);
-  const flip = e.dir === 'side' ? e.flip : false;
-  ctx.globalAlpha = e.alpha;
-  drawSpr(ctx, fr, e.x, e.y, CHARS[key].type !== 'h' ? e.flip : flip, e.alpha);
-  if (e.hit > 0) { ctx.globalCompositeOperation = 'lighter'; drawSpr(ctx, fr, e.x, e.y, CHARS[key].type !== 'h' ? e.flip : flip, e.hit * 3); ctx.globalCompositeOperation = 'source-over'; }
-  ctx.globalAlpha = 1;
-  // player's equipped firearm drawn when idle/walking with a gun
-  if (e === G.player && G.fishing) { D.line(ctx, [[e.x + 4, e.y - 12], [e.x + 6, e.y - 30]], OUT, 1.4); D.line(ctx, [[e.x + 4, e.y - 12], [e.x + 6, e.y - 30]], '#8a5a30', 0.8); }
+  const def = CHARS[e.key], { fr, flip } = entFrame(e); if (!fr) return;
+  const x = Math.round(e.x), y = Math.round(e.y), rec = e.hit > 0 && !e.dead ? (flip ? 1 : -1) : 0; // 1px recoil
+  ctx.save();
+  if (e.dead && def.type !== 'h') {
+    // crisp death: monsters topple 90deg backwards, animals roll belly-up (pixel-exact transforms only)
+    ctx.translate(x, y);
+    if (def.type === 'm') { ctx.translate(0, -Math.round(fr.w * 0.25)); ctx.rotate(flip ? Math.PI / 2 : -Math.PI / 2); }
+    else { const my = Math.round(fr.h / 2) - fr.ay; ctx.translate(0, 2 * my); ctx.scale(1, -1); }
+    drawSpr(ctx, fr, 0, 0, flip, e.alpha);
+  } else {
+    drawSpr(ctx, fr, x + rec, y, flip, e.alpha);
+    if (e.hit > 0) { ctx.globalCompositeOperation = 'lighter'; drawSpr(ctx, fr, x + rec, y, flip, Math.min(1, e.hit * 4)); ctx.globalCompositeOperation = 'source-over'; }
+  }
+  ctx.restore(); ctx.globalAlpha = 1;
+  // fishing line from the rod tip (crisp, 1 art px, with sag) to the bobber
+  if (e === G.player && G.fishing && fr.tip) {
+    const f = G.fishing, bob = f.bit ? Math.round(Math.sin(G.t * 30) * 1.5 + 2) : Math.round(Math.sin(G.t * 3) * 0.6);
+    const tx = x - fr.ax + fr.tip[0], ty = y - fr.ay + fr.tip[1], bx = Math.round(f.bx), by = Math.round(f.by + bob);
+    ctx.fillStyle = 'rgba(225,230,235,0.75)'; const n = Math.max(8, Math.round(Math.hypot(bx - tx, by - ty)));
+    for (let i = 0; i <= n; i++) { const u = i / n, sag = f.bit ? 0 : Math.sin(u * Math.PI) * 4; ctx.fillRect(Math.round(tx + (bx - tx) * u), Math.round(ty + (by - ty) * u + sag), 1, 1); }
+  }
 }
 function drawFire(ctx, x, y, s, fl) {
   const t = G.t;
@@ -199,6 +222,7 @@ function drawParticles(ctx, glow) {
     if (p.k === 'smoke') { if (p.roof && W.buildings[0].roofA < 0.5) continue; ctx.fillStyle = `rgba(70,66,70,${a * 0.22})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, TAU); ctx.fill(); }
     else if (p.k === 'leaf') { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.landed ? 0.5 : Math.sin(G.t * 3 + p.ph) * 1.2); ctx.globalAlpha = clamp(p.life, 0, 1); D.ell(ctx, 0, 0, 1.8, 1, p.col, 'rgba(30,20,10,0.6)', 0.4); ctx.restore(); ctx.globalAlpha = 1; }
     else if (p.k === 'blood') { ctx.fillStyle = rgba(p.col, a); ctx.fillRect(p.x - 0.8, p.y - 0.8, 1.6, 1.6); }
+    else if (p.k === 'shell') { ctx.fillStyle = '#e8b848'; ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 1); ctx.fillStyle = '#7a5418'; ctx.fillRect(Math.round(p.x) + 1, Math.round(p.y), 1, 1); }
     else if (p.k === 'splash') { ctx.fillStyle = `rgba(190,220,240,${a})`; ctx.fillRect(p.x - 0.6, p.y - 0.6, 1.2, 1.2); }
     else if (p.k === 'dust') { ctx.fillStyle = `rgba(150,130,100,${a * 0.4})`; ctx.beginPath(); ctx.arc(p.x, p.y, 1.5 + (1 - a) * 2, 0, TAU); ctx.fill(); }
     else if (p.k === 'heart') { if (p.max - p.life < (p.d || 0)) continue; ctx.globalAlpha = a; ctx.fillStyle = '#ff5a6a'; ctx.font = '8px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('❤', p.x, p.y); ctx.globalAlpha = 1; }

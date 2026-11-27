@@ -43,7 +43,7 @@ function setupInput() {
     if (e.code === 'KeyJ') UI.toggle('journal'); if (e.code === 'KeyB') UI.toggle('bestiary');
     if (e.code === 'KeyM') UI.setMute(!UI.muted);
     if (e.code === 'KeyH') document.body.classList.toggle('hud-off');
-    if (/^Digit[1-5]$/.test(e.code)) useQuick(+e.code.slice(5) - 1);
+    if (/^Digit[1-7]$/.test(e.code)) useQuick(+e.code.slice(5) - 1);
   });
   addEventListener('keyup', (e) => { G.keys[e.code] = false; });
   addEventListener('blur', () => { G.keys = {}; });

@@ -18,7 +18,7 @@ Open `index.html` in a browser. There is no build step and there are no dependen
 | `?touch` | Force the mobile touch controls |
 
 ## Controls
-- **Desktop:** WASD to move, Shift to run, E to interact, Space or left mouse button to attack, 1–5 for quick slots, I for inventory, J for the journal, B for the bestiary, Esc to close.
+- **Desktop:** WASD to move, Shift to run, E to interact, Space or left mouse button to use the held item, 1–7 to pick the held item (bat, pistol, rifle, rod, watering can, feed, medkit; press the medkit key again to use it), I for inventory, J for the journal, B for the bestiary, Esc to close.
 - **Mobile:** joystick, an E button and an attack button.
 
 ## What is in the showcase
@@ -29,7 +29,11 @@ Open `index.html` in a browser. There is no build step and there are no dependen
   - A cave entrance, a road with wrecked cars, a pond with a pier, and fishing.
   - A farm with tomatoes and cabbages, a cow, a dog and a cat.
   - A trader stall.
-- **Characters:** player, civilian (quest giver), trader, bandit.
+- **Characters:** player, civilian (quest giver), trader, bandit and two survivors at the fire.
+  - Hand-pixelled at art resolution (`js/pixel_humans.js`): faces with eyes, brows, hair, beards, masks and skin shading; front, back and side views (side mirrored for left).
+  - The held item is drawn in the hands, and every item has its own animation: bat (wind-up, swing arc, follow-through), pistol (aim, flash, recoil, ejected shell), rifle (two-handed, 3-round burst), rod (cast, bob, reel), watering can (tilt, drops), feed (throw), medkit (bandage, +HP), empty hands (punch).
+  - Idle, walk, run, hurt, death (lying with a blood pool) and sitting.
+- **Hits and deaths:** enemies flash white and recoil 1 px; monsters topple backwards, animals roll belly-up, humans fall.
 - **Animals:** wolf, bear, tiger, boar, cow, dog, cat.
 - **Monsters:** zombie, two-legged mutant, four-legged mutant, and a boss. Each has idle, walk and attack animations.
 - **Items:** 30 icons in 4 rarity tiers: Common, Uncommon, Rare, Very rare.
@@ -52,8 +56,9 @@ Open `index.html` in a browser. There is no build step and there are no dependen
 ### Pixel-art pipeline (`js/pixel.js`, `js/render.js`)
 - The world is rendered into a **low-res buffer** (about 480×270 on a 1080p screen, 1 art pixel per world unit) and upscaled to the screen with **nearest-neighbor integer scaling** (4× on 1080p, 3× on most phones).
 - At boot every code-drawn sprite is **pixelized**: it is supersampled 4× on the target pixel grid and each pixel takes a representative (non-blended) colour, so there is no anti-aliasing.
-- A **64-colour palette** (median cut plus anchor colours) is built from the art itself. Every sprite, icon and the ground are quantized to it, with a 1 px dark outline and a top-left rim light on sprites.
-- Grass gets pixel tufts and clusters.
+- A **palette** (about 84 colours for the world, plus the exact colours of the hand-pixelled humans) (median cut plus anchor colours) is built from the art itself. Every sprite, icon and the ground are quantized to it, with a 1 px dark outline and a top-left rim light on sprites.
+- Grass gets pixel tufts and clusters; the camp clearing is pixel-painted dirt (clustered tones, ragged grass edge, pebbles, cracks); leafy canopies get a scalloped leaf-clump pattern.
+- Humans skip the downsampling step: they are drawn pixel by pixel with exact colours, which are added to the palette.
 - Lighting is a darkness overlay plus warm light pools. Both the lightmap and the glow pass are **banded into stepped rings**, so light reads as pixel art too.
 - The ambient colour follows the in-game time of day.
 - The UI uses 9-slice pixel frames generated in code and the **Tiny5** pixel font, which has full Cyrillic (SIL Open Font License, see `fonts/OFL-Tiny5.txt`).
