@@ -170,6 +170,7 @@ const HUM = { OUT: '#1a1216', COLORS: new Set(), ITEMS: ['fist', 'bat', 'spikeba
   const toView = (dir, h) => dir === 'down' ? [5 + Math.round(h[0] * 0.3), h[1] + Math.round(Math.max(0, h[0]) * 0.45)] : [5 - Math.round(h[0] * 0.3), h[1] - Math.round(Math.max(0, h[0]) * 0.35)];
   const angView = (dir, a) => { const c = Math.cos(a), s = Math.sin(a); const vx = dir === 'down' ? 0.35 * c + 0.12 : -0.35 * c + 0.12, vy = dir === 'down' ? s + 0.55 * c : s - 0.55 * c; return [Math.atan2(vy, vx), clamp(Math.hypot(vx, vy), 0.35, 1)]; };
   // ---------- one frame ----------
+  HUM.T = { HOLD, ATK, FISH, REEL, toView, angView, pal };
   function frame(c, dir, anim, item, f, n) {
     grid = new Array(CW * CH).fill(null); fxm = new Uint8Array(CW * CH);
     const p = pal(c), ph = f / n * TAU, sit = anim === 'sit', walk = anim === 'walk', run = anim === 'run';

@@ -1,6 +1,7 @@
 'use strict';
 // render style: pixel (default, live version) | hd (2x finer pixel grid) | smooth (anti-aliased cel art) | paint (painterly) | cine (smooth + cinematic post)
-const STYLE = (() => { const m = /[?&]style=(\w+)/.exec(location.search); const s = m ? m[1] : 'pixel'; return ['pixel', 'hd', 'smooth', 'paint', 'cine'].includes(s) ? s : 'pixel'; })();
+// default = smooth (style B, chosen by the client); ?style=pixel or any ?px= level gives the pixel-art build
+const STYLE = (() => { const q = location.search, m = /[?&]style=(\w+)/.exec(q); const s = m ? m[1] : (/[?&]px=\d/.test(q) ? 'pixel' : 'smooth'); return ['pixel', 'hd', 'smooth', 'paint', 'cine'].includes(s) ? s : 'smooth'; })();
 const SMOOTH = STYLE === 'smooth' || STYLE === 'paint' || STYLE === 'cine';
 // pixel-density ladder for the pixel style: ?px=1..5 (1 = default 480x270 art buffer, 5 = native 1:1 at 1080p)
 const PXL = (() => { if (STYLE !== 'pixel') return 1; const m = /[?&]px=([1-5])/.exec(location.search); return m ? Math.min(4, +m[1]) : 1; })(); // ?px=5 is an alias of 4 (1:1)

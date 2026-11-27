@@ -79,9 +79,11 @@ function smoothWorld() {
 if (SMOOTH) {
   let A = null, AX = null, Bc = null, BX = null;
   const ensure = (W, H) => { if (!A || A.width !== W || A.height !== H) { [A, AX] = mkCanvas(W, H); [Bc, BX] = mkCanvas(Math.ceil(W / 4), Math.ceil(H / 4)); } };
-  if (STYLE === 'smooth') STYLE_FRAME = (low, ctx) => { // gentle bloom on lights only
-    const W = low.width, H = low.height; ensure(W, H); BX.setTransform(1, 0, 0, 1, 0, 0); BX.globalCompositeOperation = 'source-over'; BX.filter = 'brightness(0.9) contrast(2.2) blur(6px)'; BX.drawImage(low, 0, 0, Bc.width, Bc.height); BX.filter = 'none';
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = 0.22; ctx.imageSmoothingEnabled = true; ctx.drawImage(Bc, 0, 0, W, H); ctx.restore(); };
+  let SB8 = null, SX8 = null, sfn = 0;
+  if (STYLE === 'smooth') STYLE_FRAME = (low, ctx) => { // gentle bloom on lights only (Android-light: 1/8-res buffer, no blur filter, refreshed every 2nd frame; bilinear upscale = the blur)
+    const W = low.width, H = low.height; const bw = Math.ceil(W / 8), bh = Math.ceil(H / 8); if (!SB8 || SB8.width !== bw || SB8.height !== bh) { [SB8, SX8] = mkCanvas(bw, bh); sfn = 0; }
+    if (sfn++ % 2 === 0) { SX8.setTransform(1, 0, 0, 1, 0, 0); SX8.globalCompositeOperation = 'source-over'; SX8.clearRect(0, 0, bw, bh); SX8.imageSmoothingEnabled = true; SX8.filter = 'brightness(0.9) contrast(2.2)'; SX8.drawImage(low, 0, 0, bw, bh); SX8.filter = 'none'; }
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = 0.2; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(SB8, 0, 0, W, H); ctx.restore(); };
   if (STYLE === 'paint') STYLE_FRAME = (low, ctx) => { // warm/cool grade + canvas grain + soft bloom
     const W = low.width, H = low.height; ensure(W, H); BX.setTransform(1, 0, 0, 1, 0, 0); BX.filter = 'brightness(0.85) contrast(2) blur(10px)'; BX.drawImage(low, 0, 0, Bc.width, Bc.height); BX.filter = 'none';
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = 0.3; ctx.drawImage(Bc, 0, 0, W, H);

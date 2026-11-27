@@ -8,7 +8,9 @@ function setupRender(canvas) {
   PONDPATH = new Path2D(); POND.pts.forEach(([x, y], i) => i ? PONDPATH.lineTo(x, y) : PONDPATH.moveTo(x, y)); PONDPATH.closePath();
 }
 // pw/ph: device pixels of the screen canvas, P: integer upscale (screen px per art pixel)
-function resizeRender(pw, ph, P) { let Z = PD; if (SMOOTH) { Z = P; P = 1; } else if (STYLE === 'hd') P = Math.max(1, Math.round(P / 2)); else if (PXON) P = Math.max(1, P / PXD); PIX = P; SCR.width = pw; SCR.height = ph; LOW.width = Math.ceil(pw / P); LOW.height = Math.ceil(ph / P); G.cam.z = Z; G.cam.w = LOW.width / Z; G.cam.h = LOW.height / Z; LF = PXON && PXD >= 4 ? 4 : 2; LCV.width = Math.ceil(LOW.width / LF); LCV.height = Math.ceil(LOW.height / LF); GCV.width = LOW.width; GCV.height = LOW.height; }
+// smooth styles render the world at full resolution; cap the internal buffer on phones/tablets (fill-rate bound) and upscale with filtering
+const SMOOTH_CAP = () => (window.matchMedia && matchMedia('(pointer: coarse)').matches) || /[?&]touch/.test(location.search) ? 1.05e6 : 2.4e6;
+function resizeRender(pw, ph, P) { let Z = PD; if (SMOOTH) { Z = P; P = 1; const cap = SMOOTH_CAP(); if (pw * ph > cap) { P = Math.sqrt(pw * ph / cap); Z /= P; } } else if (STYLE === 'hd') P = Math.max(1, Math.round(P / 2)); else if (PXON) P = Math.max(1, P / PXD); PIX = P; SCR.width = pw; SCR.height = ph; LOW.width = Math.ceil(pw / P); LOW.height = Math.ceil(ph / P); G.cam.z = Z; G.cam.w = LOW.width / Z; G.cam.h = LOW.height / Z; LF = PXON && PXD >= 4 ? 4 : 2; LCV.width = Math.ceil(LOW.width / LF); LCV.height = Math.ceil(LOW.height / LF); GCV.width = LOW.width; GCV.height = LOW.height; }
 // banding: snap an image to stepped levels with 4x4 ordered dither -> pixel-art light rings
 function bandCanvas(cv, step, dith, rc) {
   const X0 = rc ? rc[0] : 0, Y0 = rc ? rc[1] : 0, RW = rc ? rc[2] : cv.width, RH = rc ? rc[3] : cv.height; if (RW <= 0 || RH <= 0) return;
@@ -137,7 +139,7 @@ function render() {
   ctx.setTransform(z, 0, 0, z, -cx * z, -cy * z);
   for (const e of G.ents) if (e.kind === 'enemy' && !e.dead && (e.hp < e.maxHp || e.aggroed) && vis(e.x, e.y)) { const big = e.key === 'boss' ? 2 : 1, w = 22 * big, y = e.y - charTop(e.key) - 4; ctx.fillStyle = 'rgba(10,8,8,0.8)'; ctx.fillRect(e.x - w / 2 - 0.5, y - 0.5, w + 1, 3.4); ctx.fillStyle = e.key === 'boss' ? '#e84a2a' : '#d84a3a'; ctx.fillRect(e.x - w / 2, y, w * clamp(e.hp / e.maxHp, 0, 1), 2.4); }
   // ---------- upscale to screen, integer nearest-neighbour ----------
-  SCX.setTransform(1, 0, 0, 1, 0, 0); SCX.imageSmoothingEnabled = false; SCX.globalCompositeOperation = 'source-over'; SCX.globalAlpha = 1;
+  SCX.setTransform(1, 0, 0, 1, 0, 0); SCX.imageSmoothingEnabled = SMOOTH && PIX > 1; SCX.globalCompositeOperation = 'source-over'; SCX.globalAlpha = 1;
   if (STYLE_FRAME) STYLE_FRAME(LOW, CTX); SCX.drawImage(LOW, 0, 0, LOW.width * PIX, LOW.height * PIX);
   { const k = z * PIX; SCX.setTransform(k, 0, 0, k, -Math.round(cx * z) * PIX, -Math.round(cy * z) * PIX); }
   const ctx2 = ctx; { const ctx = SCX;

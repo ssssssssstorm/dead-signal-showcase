@@ -50,7 +50,7 @@ Open `index.html` in a browser. There is no build step and there are no dependen
 
 ## Pixel-density levels (`?px=`)
 
-Honest pixel art at several densities, with the same framing (480×270 world units on screen). Default = level 1, unchanged.
+Honest pixel art at several densities, with the same framing (480×270 world units on screen). Any `?px=` without `?style=` opens the pixel build; `?px=1` equals `?style=pixel`.
 
 | URL | Level | Art buffer at 1080p | Screen scale |
 |---|---|---|---|
@@ -72,15 +72,22 @@ Code: `js/pxlevels.js` (plus `PXL`/`PXD` in `js/util.js`).
 
 ## Style variants (`?style=`)
 
-The same scene can be rendered in several art styles for comparison. The default (no parameter) is the original pixel-art version, unchanged.
+The same scene can be rendered in several art styles. **The default (no parameter) is variant B, smooth 2D**, chosen by the client; the pixel-art version stays available at `?style=pixel` (unchanged) together with the `?px=` levels.
 
 | URL parameter | Variant | What it does |
 |---|---|---|
-| *(none)* / `?style=pixel` | Current pixel art | 3 px per world unit, 4× upscale, limited palette |
+| `?style=pixel` | Pixel art (former default) | 3 px per world unit, 4× upscale, limited palette |
 | `?style=hd` | A: HD pixel | 2× art resolution (scale2x humans, 5 px/unit bakes), 150-colour palette, finer light bands, thinner UI frames |
-| `?style=smooth` | B: smooth 2D | Full-resolution anti-aliased vector art, clean dark outlines, smooth light/glow, rounded UI with Rubik font |
+| *(none)* / `?style=smooth` | **B: smooth 2D (default)** | Full-resolution anti-aliased vector art, clean dark outlines, smooth light/glow, rounded UI with Rubik font |
 | `?style=paint` | C: painterly | Smooth art with soft outlines, Kuwahara brush filter + canvas texture on every sprite and the ground, colour grade and grain |
 | `?style=cine` | D: cinematic | Smooth art + long shadows cast from the campfire, ground mist, bloom, tilt-shift depth of field, teal/orange grade, vignette |
+
+### Variant B details
+
+- Humans are drawn as vector art in `js/smooth_humans.js`, driven by the same pose tables as the pixel humans (`HUM.T` in `js/pixel_humans.js`). All 4 directions; idle (with blinking), walk, run, hurt, death (sit → fall → blood pool), sitting.
+- Expressive faces: eyes with iris, pupil, highlights and lids; brows and mouths by mood (player determined, trader smirk, bandit scowl, survivors smile or soft); hurt `> <` face.
+- Per-item held animations match the selected item: bat and spiked-bat swing with a trail, pistol aim with muzzle flash and recoil, rifle two-hand burst, rod cast, bob and reel, watering-can tilt with drops, feed throw, medkit heal with a plus sign, punch.
+- Frames are baked lazily on first use (4 px per unit) to keep boot fast and memory low on Android. On touch devices the internal render buffer is capped at about 1 MP and filtered up to the screen. Bloom runs at 1/8 resolution with no blur filter.
 
 Code: `STYLE` in `js/util.js`, style hooks in `js/style.js`, UI skins in `css/ui_pixel.css` / `css/ui_smooth.css`. Rubik font: SIL OFL (`fonts/OFL-Rubik.txt`).
 
