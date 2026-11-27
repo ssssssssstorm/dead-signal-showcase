@@ -66,7 +66,7 @@ const UI = {
     if (!RECORD && !/[?&]play/.test(location.search)) UI.openMenu(); else if (!RECORD) UI.startGame(true);
   },
   resize(v) { const s = Math.min(v.cssW, v.cssH); const dpr = v.pw / v.cssW; let u = clamp(9 + s * 0.009, 13, 22); if (dpr < 1.5) u = s >= 860 ? 20 : s >= 620 ? 16 : 14; document.documentElement.style.setProperty('--u', u + 'px');
-    const px = Math.max(1, (v.P || 3) / (STYLE === 'hd' ? 2 : 1) / dpr); document.documentElement.style.setProperty('--px', (Math.round(px * 4) / 4) + 'px'); document.body.classList.toggle('narrow', v.cssW < 560); UI.pixelFrames(); },
+    const px = Math.max(1, (v.P || 3) / (STYLE === 'hd' ? 2 : Math.min(2, PXD)) / dpr); document.documentElement.style.setProperty('--px', (Math.round(px * 4) / 4) + 'px'); document.body.classList.toggle('narrow', v.cssW < 560); UI.pixelFrames(); },
   // 9-slice pixel frames for every panel / button / slot, generated in code
   pixelFrames() { if (UI._pf) return; UI._pf = 1; const mk = (n, outer, hi, lo, fill, inner) => { const c = document.createElement('canvas'); c.width = c.height = n * 2 + 1; const x = c.getContext('2d'); const W = c.width; x.fillStyle = fill; x.fillRect(1, 1, W - 2, W - 2);
       x.fillStyle = outer; x.fillRect(1, 0, W - 2, 1); x.fillRect(1, W - 1, W - 2, 1); x.fillRect(0, 1, 1, W - 2); x.fillRect(W - 1, 1, 1, W - 2);

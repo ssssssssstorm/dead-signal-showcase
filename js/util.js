@@ -2,6 +2,9 @@
 // render style: pixel (default, live version) | hd (2x finer pixel grid) | smooth (anti-aliased cel art) | paint (painterly) | cine (smooth + cinematic post)
 const STYLE = (() => { const m = /[?&]style=(\w+)/.exec(location.search); const s = m ? m[1] : 'pixel'; return ['pixel', 'hd', 'smooth', 'paint', 'cine'].includes(s) ? s : 'pixel'; })();
 const SMOOTH = STYLE === 'smooth' || STYLE === 'paint' || STYLE === 'cine';
+// pixel-density ladder for the pixel style: ?px=1..5 (1 = default 480x270 art buffer, 5 = native 1:1 at 1080p)
+const PXL = (() => { if (STYLE !== 'pixel') return 1; const m = /[?&]px=([1-5])/.exec(location.search); return m ? Math.min(4, +m[1]) : 1; })(); // ?px=5 is an alias of 4 (1:1)
+const PXD = [1, 1, 4 / 3, 2, 4][PXL]; // art pixels per world unit at each level
 const WFONT = SMOOTH ? "'Rubik', 'Segoe UI', Roboto, sans-serif" : 'Tiny5, monospace';
 // ===== Core helpers: math, seeded RNG, noise, canvas & colour utilities =====
 const S = 2;            // sprite detail: baked sprites have S device pixels per world unit
@@ -52,7 +55,7 @@ const D = {
   },
 };
 // bake a sprite: draw fn in units, returns {c, w, h, ax, ay} (anchor in units)
-const SB = STYLE === 'pixel' ? 3 : STYLE === 'hd' ? 5 : 4; // sprite bake resolution (4x the pixel grid, reduced later by pixel.js)
+const SB = STYLE === 'pixel' ? [3, 3, 3, 4, 5][PXL] : STYLE === 'hd' ? 5 : 4; // sprite bake resolution (4x the pixel grid, reduced later by pixel.js)
 function bake(w, h, ax, ay, fn) { const [c, x] = mkCanvas(w * SB, h * SB); x.scale(SB, SB); fn(x, w, h); return { c, w, h, ax, ay }; }
 function drawSpr(ctx, spr, x, y, flip = false, alpha = 1) {
   if (!spr) return; if (alpha <= 0) return;

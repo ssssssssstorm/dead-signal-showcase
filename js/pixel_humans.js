@@ -6,7 +6,7 @@
 // Animations per held item: idle(4) walk(8) run(8) atk(N); plus hurt(2), die(4), sit(4), fish(4), reel(4).
 const HUM = { OUT: '#1a1216', COLORS: new Set(), ITEMS: ['fist', 'bat', 'spikebat', 'pistol', 'rifle', 'goldrifle', 'rod', 'wateringcan', 'feed', 'medkit'] };
 (() => {
-  const CW = 72, CH = 64, OX = 36, OY = 54;
+  const CW = 72, CH = 64, OX = 36, OY = 54; HUM.GRID = { CW, CH, OX, OY };
   let grid = null, fxm = null;
   const px = (x, y, c, fx) => { x = Math.round(x); y = Math.round(y); const X = x + OX, Y = y + OY; if (!c || X < 0 || Y < 0 || X >= CW || Y >= CH) return; grid[Y * CW + X] = c; fxm[Y * CW + X] = fx ? 1 : 0; HUM.COLORS.add(c); };
   const rect = (x, y, w, h, c, fx) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) px(x + i, y + j, c, fx); };
@@ -43,12 +43,13 @@ const HUM = { OUT: '#1a1216', COLORS: new Set(), ITEMS: ['fist', 'bat', 'spikeba
       px(X + 3, Y, p.hrH); px(X + 4, Y, p.hrH); px(X + 2, Y + 1, p.hrH); px(X + 3, Y + 1, p.hrH); px(X + 8, Y + 2, p.hrS); px(X + 9, Y + 2, p.hrS); px(X + 9, Y + 3, p.hrS); px(X + 9, Y + 4, p.hrS);
       if (hs === 'long') { for (let j = 3; j <= 13; j++) { px(X - 1, Y + j, j > 9 ? p.hrS : p.hr); px(X, Y + j, p.hr); px(X + 9, Y + j, p.hrS); px(X + 10, Y + j, j > 9 ? p.hrS : p.hr); } px(X + 1, Y + 4, p.hr); px(X + 8, Y + 4, p.hr); for (let j = 3; j <= 9; j++) px(X - 1, Y + j, p.hr); }
     }
-    // face
-    if (ex === 'hurt') { px(X + 2, Y + 6, p.eye); px(X + 3, Y + 5, p.eye); px(X + 6, Y + 5, p.eye); px(X + 7, Y + 6, p.eye); px(X + 4, Y + 8, p.eye); px(X + 5, Y + 8, p.eye); }
+    FR.head = { dir: 'down', X, Y, ex, c, p };
+    // face (finer pixel levels redraw it at their own density: HUM.hiFace)
+    if (HUM.hiFace) {} else if (ex === 'hurt') { px(X + 2, Y + 6, p.eye); px(X + 3, Y + 5, p.eye); px(X + 6, Y + 5, p.eye); px(X + 7, Y + 6, p.eye); px(X + 4, Y + 8, p.eye); px(X + 5, Y + 8, p.eye); }
     else { px(X + 2, Y + 5, p.wh); px(X + 3, Y + 5, p.eye); px(X + 3, Y + 6, p.eye); px(X + 7, Y + 5, p.wh); px(X + 6, Y + 5, p.eye); px(X + 6, Y + 6, p.eye);
       px(X + 2, Y + 4, p.hrS); px(X + 3, Y + 4, p.hrS); px(X + 6, Y + 4, p.hrS); px(X + 7, Y + 4, p.hrS); px(X + 4, Y + 8, p.lip); px(X + 5, Y + 8, p.lip); }
-    px(X + 5, Y + 7, p.skS); px(X + 2, Y + 7, p.blush); px(X + 7, Y + 7, p.blush);
-    if (c.beard) { rows(X, Y + 7, [[1, 8], [1, 8], [1, 8], [3, 6]], p.bd); for (let i = 3; i <= 6; i++) px(X + i, Y + 7, p.bdS); px(X + 4, Y + 8, '#4a2420'); px(X + 5, Y + 8, '#4a2420'); px(X + 2, Y + 8, p.bdH); px(X + 1, Y + 9, p.bdH); px(X + 8, Y + 9, p.bdS); px(X + 6, Y + 10, p.bdS); }
+    if (!HUM.hiFace) { px(X + 5, Y + 7, p.skS); px(X + 2, Y + 7, p.blush); px(X + 7, Y + 7, p.blush); }
+    if (c.beard) { rows(X, Y + 7, [[1, 8], [1, 8], [1, 8], [3, 6]], p.bd); for (let i = 3; i <= 6; i++) px(X + i, Y + 7, p.bdS); if (!HUM.hiFace) { px(X + 4, Y + 8, '#4a2420'); px(X + 5, Y + 8, '#4a2420'); } px(X + 2, Y + 8, p.bdH); px(X + 1, Y + 9, p.bdH); px(X + 8, Y + 9, p.bdS); px(X + 6, Y + 10, p.bdS); }
     if (c.mask) { rows(X, Y + 7, [[0, 9], [0, 9], [1, 8], [2, 7]], p.mk); px(X + 2, Y + 8, p.mkS); px(X + 6, Y + 9, p.mkS); px(X + 9, Y + 7, p.mkS); px(X + 4, Y + 7, shade(c.mask, 0.2)); }
     if (c.hood) { for (let j = -1; j <= 10; j++) for (let i = -1; i <= 10; i++) { const open = i >= 1 && i <= 8 && j >= 3 && j <= 10 && !((i === 1 || i === 8) && j === 3); const edge = j === -1 ? i >= 1 && i <= 8 : j === 0 ? i >= 0 && i <= 9 : true; if (!open && edge) px(X + i, Y + j, i >= 9 || j >= 9 ? p.hdS : p.hd); }
       for (let i = 2; i <= 7; i++) px(X + i, Y + 3, p.skD); px(X + 1, Y + 4, p.hdS); px(X + 8, Y + 4, p.hdS); px(X + 2, Y - 1, p.hdH); px(X + 3, Y - 1, p.hdH); px(X + 1, Y, p.hdH); }
@@ -61,6 +62,7 @@ const HUM = { OUT: '#1a1216', COLORS: new Set(), ITEMS: ['fist', 'bat', 'spikeba
     else if (h === 'wide') { rows(X, Y - 4, [[3, 6], [2, 7], [2, 7], [2, 7]], p.hat); for (let i = 2; i <= 7; i++) px(X + i, Y, p.hatS); for (let i = -3; i <= 12; i++) { px(X + i, Y + 1, p.hat); px(X + i, Y + 2, p.hatS); } px(X + 3, Y - 3, p.hatH); px(X + 2, Y - 2, p.hatH); px(X - 2, Y + 1, p.hatH); px(X - 1, Y + 1, p.hatH); if (!back) for (let i = 0; i <= 9; i++) if (inHead(i, 3)) px(X + i, Y + 3, p.skS); }
   }
   function headUp(c, X, Y, p) {
+    FR.head = { dir: 'up', X, Y, c, p };
     px(X - 1, Y + 5, p.skS); px(X - 1, Y + 6, p.skD); px(X + 10, Y + 5, p.skS); px(X + 10, Y + 6, p.skD);
     const hs = c.hairStyle || 'short';
     rows(X, Y, HEAD, hs === 'bald' ? p.sk : p.hr);
@@ -81,9 +83,10 @@ const HUM = { OUT: '#1a1216', COLORS: new Set(), ITEMS: ['fist', 'bat', 'spikeba
       if (hs === 'long') for (let j = 3; j <= 13; j++) for (let i = -1; i <= 3; i++) if (!(j > 11 && i > 1)) px(X + i, Y + j, i === -1 || j > 10 ? p.hrS : p.hr);
     }
     px(X + 4, Y + 5, p.skS); px(X + 4, Y + 6, p.skD); px(X + 5, Y + 5, p.skS); // ear
-    if (ex === 'hurt') { px(X + 6, Y + 6, p.eye); px(X + 7, Y + 6, p.eye); px(X + 8, Y + 8, p.eye); }
+    FR.head = { dir: 'side', X, Y, ex, c, p };
+    if (HUM.hiFace) {} else if (ex === 'hurt') { px(X + 6, Y + 6, p.eye); px(X + 7, Y + 6, p.eye); px(X + 8, Y + 8, p.eye); }
     else { px(X + 6, Y + 5, p.wh); px(X + 7, Y + 5, p.eye); px(X + 7, Y + 6, p.eye); px(X + 6, Y + 4, p.hrS); px(X + 7, Y + 4, p.hrS); px(X + 8, Y + 4, p.hrS); px(X + 9, Y + 8, p.lip); }
-    if (c.beard) { rows(X, Y + 7, [[5, 9], [5, 9], [5, 9], [6, 8]], p.bd); px(X + 9, Y + 7, p.bdS); px(X + 9, Y + 8, '#4a2420'); px(X + 5, Y + 7, p.bdH); px(X + 5, Y + 9, p.bdS); }
+    if (c.beard) { rows(X, Y + 7, [[5, 9], [5, 9], [5, 9], [6, 8]], p.bd); px(X + 9, Y + 7, p.bdS); if (!HUM.hiFace) px(X + 9, Y + 8, '#4a2420'); px(X + 5, Y + 7, p.bdH); px(X + 5, Y + 9, p.bdS); }
     if (c.mask) { rows(X, Y + 7, [[4, 10], [4, 10], [4, 9]], p.mk); px(X + 3, Y + 7, p.mkS); px(X + 2, Y + 8, p.mk); px(X + 1, Y + 9, p.mkS); px(X + 2, Y + 9, p.mk); px(X + 7, Y + 8, p.mkS); }
     if (c.hood) { for (let j = -1; j <= 10; j++) for (let i = -1; i <= 9; i++) { const open = i >= 6 && j >= 3 && j <= 10; const edge = j === -1 ? i >= 1 && i <= 7 : j === 0 ? i >= 0 && i <= 8 : true; if (!open && edge) px(X + i, Y + j, i <= 0 || j >= 9 ? p.hdS : (j < 2 && i < 4 ? p.hdH : p.hd)); } px(X + 6, Y + 3, p.hd); for (let j = 4; j <= 9; j++) px(X + 6, Y + j, p.hdS); }
     const h = c.hat;
@@ -258,7 +261,8 @@ const HUM = { OUT: '#1a1216', COLORS: new Set(), ITEMS: ['fist', 'bat', 'spikeba
     if (pool) { grid = r; fxm = new Uint8Array(CW * CH); const rows2 = [[-14, -2], [-17, 1], [-15, 0]]; rows2.forEach(([a, b], j) => { for (let i = a; i <= b; i++) { const k = (j + 1 + OY - 2) * CW + i + OX; if (!r[k]) r[k] = j === 1 ? '#5a1010' : '#7a1a14'; } }); HUM.COLORS.add('#5a1010'); HUM.COLORS.add('#7a1a14'); }
     return r;
   }
-  function make(c, dir, anim, item, f, n) { FR.tip = null; frame(c, dir, anim, item, f, n); const g = finish(); const tip = FR.tip ? [FR.tip[0], FR.tip[1]] : null; return toSprite(g, tip ? { tip } : null); }
+  const spr = (g, extra, head) => HUM.hi ? HUM.hi(g, head || null, extra || null) : toSprite(g, extra);
+  function make(c, dir, anim, item, f, n) { FR.tip = null; FR.head = null; frame(c, dir, anim, item, f, n); const g = finish(); const tip = FR.tip ? [FR.tip[0], FR.tip[1]] : null; return spr(g, tip ? { tip } : null, FR.head); }
   HUM.bake = function (key) {
     const def = CHARS[key], c = def.c, out = { _hand: 1 };
     const items = def.items || ['fist'];
@@ -278,9 +282,9 @@ const HUM = { OUT: '#1a1216', COLORS: new Set(), ITEMS: ['fist', 'bat', 'spikeba
     }
     // death: hurt pose, kneel, lying, lying + pool (side view; also used for down/up)
     const die = [];
-    FR.tip = null; frame(c, 'side', 'hurt', def.hold || 'fist', 1, 2); die.push(toSprite(finish()));
-    frame(c, 'side', 'sit', 'fist', 0, 4); die.push(toSprite(finish()));
-    frame(c, 'side', 'idle', 'fist', 0, 4); const g = finish(); die.push(toSprite(lying(g, false))); die.push(toSprite(lying(g, key !== 'player')));
+    FR.tip = null; FR.head = null; frame(c, 'side', 'hurt', def.hold || 'fist', 1, 2); die.push(spr(finish(), null, FR.head));
+    FR.head = null; frame(c, 'side', 'sit', 'fist', 0, 4); die.push(spr(finish(), null, FR.head));
+    frame(c, 'side', 'idle', 'fist', 0, 4); const g = finish(); die.push(spr(lying(g, false))); die.push(spr(lying(g, key !== 'player')));
     for (const dir of ['down', 'up', 'side']) out[dir].die = die;
     SPR[key] = out; return out;
   };

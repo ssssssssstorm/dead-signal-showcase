@@ -51,7 +51,7 @@ function leafTree(seed, h, palette) {
     const clumps = []; for (let i = 0; i < 22; i++) { const a = r() * TAU, d = Math.sqrt(r()); clumps.push([Math.cos(a) * rx * d * 0.75, cy + Math.sin(a) * ry * d * 0.72, r.range(5, 8.5)]); }
     clumps.sort((a, b) => a[1] - b[1]);
     // outline pass
-    for (const [x, y, s] of clumps) D.ell(ctx, x, y + 0.4, s + 1.3, s * 0.86 + 1.3, OUT, null);
+    for (const [x, y, s] of clumps) D.ell(ctx, x, y + 0.4, s + 1.3 * OW, s * 0.86 + 1.3 * OW, OUT, null);
     for (const [x, y, s] of clumps) { const lit = clamp(0.5 - (x / rx) * 0.3 - ((y - cy) / ry) * 0.5, 0, 1); D.ell(ctx, x, y, s, s * 0.86, c0, null); D.ell(ctx, x - s * 0.12, y - s * 0.18, s * 0.86, s * 0.68, lit > 0.25 ? c1 : mix(c0, c1, 0.5), null); if (lit > 0.3) D.ell(ctx, x - s * 0.3, y - s * 0.34, s * 0.55, s * 0.4, c2, null); if (lit > 0.62) D.ell(ctx, x - s * 0.4, y - s * 0.44, s * 0.24, s * 0.18, c3, null); }
     for (let i = 0; i < 40; i++) { const x = r.range(-rx, rx) * 0.9, y = cy + r.range(-ry, ry) * 0.85; D.ell(ctx, x, y, 0.9, 0.7, rgba(r() < 0.5 ? c3 : c0, 0.7), null); }
   });
@@ -62,7 +62,7 @@ function bush(seed, w, palette) {
     ctx.translate((w + 4) / 2, h + 2);
     const cl = []; for (let i = 0; i < 8; i++) cl.push([r.range(-w * 0.32, w * 0.32), -h * 0.4 + r.range(-h * 0.25, h * 0.2), r.range(w * 0.16, w * 0.24)]);
     cl.sort((a, b) => a[1] - b[1]);
-    for (const [x, y, s] of cl) D.ell(ctx, x, y, s + 0.6, s * 0.8 + 0.6, OUT, null);
+    for (const [x, y, s] of cl) D.ell(ctx, x, y, s + 0.6 * OW, s * 0.8 + 0.6 * OW, OUT, null);
     for (const [x, y, s] of cl) { D.ell(ctx, x, y, s, s * 0.8, c1, null); D.ell(ctx, x - s * 0.25, y - s * 0.3, s * 0.55, s * 0.4, c2, null); D.ell(ctx, x + s * 0.3, y + s * 0.35, s * 0.5, s * 0.3, rgba(c0, 0.8), null); }
     if (palette.berries) for (let i = 0; i < 7; i++) D.ell(ctx, r.range(-w * 0.3, w * 0.3), -h * 0.45 + r.range(-h * 0.2, h * 0.25), 0.9, 0.9, palette.berries, OUT, 0.4);
   });
@@ -245,6 +245,9 @@ function buildingSprites(sp) {
     for (const by of [lerp(ridge, ry1, 0.33), lerp(ridge, ry1, 0.72)]) { D.line(ctx, [[-ov, by], [w + ov, by]], 'rgba(18,10,6,0.35)', 1.6); for (let x = 0; x < w; x += 7) D.ell(ctx, x + 2, by, 0.35, 0.35, 'rgba(200,190,170,0.5)', null); }
     ctx.fillStyle = D.lgrad(ctx, 0, ridge, 0, ry1, [[0, 'rgba(255,230,190,0.18)'], [1, 'rgba(10,6,10,0.25)']]); ctx.fillRect(-ov, ridge, w + ov * 2, ry1 - ridge);
     for (let i = 0; i < (sp.moss || 4); i++) { const x = r.range(0, w), y = r.range(ridge + 3, ry1 - 3); D.ell(ctx, x, y, r.range(3, 7), r.range(1.5, 3), rgba(PAL.moss, 0.55), null); }
+    if (PXON) { const q = R.make(1234 + (sp.seed || 0)); // finer pixel levels: wood grain streaks, knots and worn board ends
+      for (let i = 0; i < w * 2.2; i++) { const gx = q.range(-ov, w + ov), gy = q.range(ridge + 1, ry1 - 3), L = q.range(2, 8); D.line(ctx, [[gx, gy], [gx + (gx - w / 2) * 0.004 * L, gy + L]], q() < 0.65 ? 'rgba(24,12,6,0.5)' : 'rgba(255,222,172,0.22)', 0.62); }
+      for (let i = 0; i < w * 0.12; i++) { const gx = q.range(0, w), gy = q.range(ridge + 3, ry1 - 4); D.ell(ctx, gx, gy, 0.8, 0.55, 'rgba(24,12,6,0.6)', null); D.ell(ctx, gx - 0.3, gy - 0.3, 0.3, 0.25, 'rgba(255,222,172,0.3)', null); } }
     if (sp.hole) { D.sblob(ctx, [[sp.hole[0] - 7, sp.hole[1] - 3], [sp.hole[0] + 2, sp.hole[1] - 5], [sp.hole[0] + 8, sp.hole[1]], [sp.hole[0] + 2, sp.hole[1] + 5], [sp.hole[0] - 6, sp.hole[1] + 3]], '#120c08', OUT, 1); }
     ctx.restore();
     ctx.save(); back(); ctx.clip(); for (let x = -ov; x < w + ov; x += 6) D.line(ctx, [[x, ry0], [x + 1.5, ridge]], 'rgba(20,12,8,0.45)', 0.6); ctx.restore();

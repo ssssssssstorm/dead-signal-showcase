@@ -48,6 +48,28 @@ Open `index.html` in a browser. There is no build step and there are no dependen
   - Main menu with a Start/Continue button and the author credit.
 - **Audio:** procedural WebAudio ambience (wind, fire, water, crickets, music pad) and sound effects.
 
+## Pixel-density levels (`?px=`)
+
+Honest pixel art at several densities, with the same framing (480×270 world units on screen). Default = level 1, unchanged.
+
+| URL | Level | Art buffer at 1080p | Screen scale |
+|---|---|---|---|
+| *(none)* / `?px=1` | 1: chunky (current) | 480×270 | ×4 |
+| `?px=2` | 2 | 640×360 | ×3 |
+| `?px=3` | 3 | 960×540 | ×2 |
+| `?px=4` (`?px=5` alias) | 4: fine, native 1:1 | 1920×1080 | ×1 |
+
+A 1280×720 (×1.5) level was tried and dropped: at 1080p, ×1.5 nearest-neighbour makes pixels alternate between 1 and 2 screen pixels wide.
+
+At levels 2–4 the art is re-pixelled for the grid instead of being scaled up:
+- vector sprites are reduced straight onto the finer grid, and ink lines stay 1 art px;
+- flat fills get pixel clusters (grain, specks); roofs get wood grain and knots, and foliage gets small leaf clusters;
+- humans keep their per-item animations: a 4× EPX master is reduced to the level grid, outlines are thinned back to 1 px, cloth and hair get ramp shading, and faces are redrawn at the level's density;
+- ground grass blades, pebbles and dirt are scaled to the grid (generated in chunks at level 4);
+- light stays stepped, with finer bands and dithered glow edges.
+
+Code: `js/pxlevels.js` (plus `PXL`/`PXD` in `js/util.js`).
+
 ## Style variants (`?style=`)
 
 The same scene can be rendered in several art styles for comparison. The default (no parameter) is the original pixel-art version, unchanged.

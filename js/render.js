@@ -1,6 +1,6 @@
 'use strict';
 // ===== Renderer: camera, depth-sorted world, water, particles, dynamic lighting, glow =====
-let SCR, SCX, LOW, CTX, LCV, LCX, GCV, GCX, GROUND, PONDBED, PONDPATH, PIX = 3;
+let LF = 2, SCR, SCX, LOW, CTX, LCV, LCX, GCV, GCX, GROUND, PONDBED, PONDPATH, PIX = 3;
 G.cam = { x: 0, y: 0, w: 960, h: 540, z: PD };
 function setupRender(canvas) {
   SCR = canvas; SCX = canvas.getContext('2d', { alpha: false });
@@ -8,14 +8,15 @@ function setupRender(canvas) {
   PONDPATH = new Path2D(); POND.pts.forEach(([x, y], i) => i ? PONDPATH.lineTo(x, y) : PONDPATH.moveTo(x, y)); PONDPATH.closePath();
 }
 // pw/ph: device pixels of the screen canvas, P: integer upscale (screen px per art pixel)
-function resizeRender(pw, ph, P) { let Z = PD; if (SMOOTH) { Z = P; P = 1; } else if (STYLE === 'hd') P = Math.max(1, Math.round(P / 2)); PIX = P; SCR.width = pw; SCR.height = ph; LOW.width = Math.ceil(pw / P); LOW.height = Math.ceil(ph / P); G.cam.z = Z; G.cam.w = LOW.width / Z; G.cam.h = LOW.height / Z; LCV.width = Math.ceil(LOW.width / 2); LCV.height = Math.ceil(LOW.height / 2); GCV.width = LOW.width; GCV.height = LOW.height; }
+function resizeRender(pw, ph, P) { let Z = PD; if (SMOOTH) { Z = P; P = 1; } else if (STYLE === 'hd') P = Math.max(1, Math.round(P / 2)); else if (PXON) P = Math.max(1, P / PXD); PIX = P; SCR.width = pw; SCR.height = ph; LOW.width = Math.ceil(pw / P); LOW.height = Math.ceil(ph / P); G.cam.z = Z; G.cam.w = LOW.width / Z; G.cam.h = LOW.height / Z; LF = PXON && PXD >= 4 ? 4 : 2; LCV.width = Math.ceil(LOW.width / LF); LCV.height = Math.ceil(LOW.height / LF); GCV.width = LOW.width; GCV.height = LOW.height; }
 // banding: snap an image to stepped levels with 4x4 ordered dither -> pixel-art light rings
-function bandCanvas(cv, step, dith) {
-  const x = cv.getContext('2d', { willReadFrequently: true }), im = x.getImageData(0, 0, cv.width, cv.height), d = im.data, W = cv.width;
+function bandCanvas(cv, step, dith, rc) {
+  const X0 = rc ? rc[0] : 0, Y0 = rc ? rc[1] : 0, RW = rc ? rc[2] : cv.width, RH = rc ? rc[3] : cv.height; if (RW <= 0 || RH <= 0) return;
+  const x = cv.getContext('2d', { willReadFrequently: true }), im = x.getImageData(X0, Y0, RW, RH), d = im.data, W = RW;
   for (let i = 0, n = d.length; i < n; i += 4) { const m = Math.max(d[i], d[i + 1], d[i + 2]); if (m < 3) { d[i] = d[i + 1] = d[i + 2] = 0; continue; }
     let t = 0; if (dith) { const p = i >> 2; t = BAYER4[((p / W | 0) & 3) * 4 + (p % W & 3)] * dith; }
     const q = Math.min(255, Math.max(0, Math.round((m + t) / step) * step)), k = q / m; d[i] = Math.min(255, d[i] * k); d[i + 1] = Math.min(255, d[i + 1] * k); d[i + 2] = Math.min(255, d[i + 2] * k); }
-  x.putImageData(im, 0, 0);
+  x.putImageData(im, X0, Y0);
 }
 // world colour pass: snap every rendered pixel to the art palette (kills any AA from live vector drawing)
 function paletteFrame(cv) {
@@ -46,6 +47,7 @@ function render() {
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   // ground (1:1 pixel blit; smooth styles scale the painted ground)
   if (SMOOTH) ctx.drawImage(GROUND, cx * S, cy * S, c.w * S, c.h * S, 0, 0, LOW.width, LOW.height);
+  else if (GCH.on) drawGroundChunks(ctx, cx, cy, z, LOW.width, LOW.height);
   else ctx.drawImage(GROUND, Math.round(cx * z), Math.round(cy * z), LOW.width, LOW.height, 0, 0, LOW.width, LOW.height);
   ctx.setTransform(z, 0, 0, z, -cx * z, -cy * z);
   // water
@@ -86,7 +88,7 @@ function render() {
   drawParticles(ctx, false);
   if (PAL_LUT) paletteFrame(LOW);
   // ---------- lighting ----------
-  const amb = ambientColor(); const lw = LCV.width, lh = LCV.height, lz = z / 2;
+  const amb = ambientColor(); const lw = LCV.width, lh = LCV.height, lz = z / LF;
   LCX.setTransform(1, 0, 0, 1, 0, 0); LCX.globalCompositeOperation = 'source-over';
   LCX.fillStyle = `rgb(${amb[0] * 255 | 0},${amb[1] * 255 | 0},${amb[2] * 255 | 0})`; LCX.fillRect(0, 0, lw, lh);
   LCX.globalCompositeOperation = 'lighter';
@@ -110,12 +112,14 @@ function render() {
   for (const f of G.fireflies || []) { const k = (0.5 + 0.5 * Math.sin(f.ph * 2.3)) * nk; if (k > 0.2) addLight(f.x, f.y, 14, [200, 255, 120], k * 0.6); }
   // vignette baked into the light map, then stepped into bands
   LCX.globalCompositeOperation = 'multiply'; const vg = LCX.createRadialGradient(lw / 2, lh / 2, Math.min(lw, lh) * 0.38, lw / 2, lh / 2, Math.max(lw, lh) * 0.75); vg.addColorStop(0, '#fff'); const vv = 255 * (1 - (0.35 + nk * 0.2)) | 0; vg.addColorStop(1, `rgb(${vv},${vv},${vv + 8})`); LCX.fillStyle = vg; LCX.fillRect(0, 0, lw, lh);
-  if (!SMOOTH) bandCanvas(LCV, STYLE === 'hd' ? 9 : 17, 0);
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = SMOOTH; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(LCV, 0, 0, lw, lh, 0, 0, lw * 2, lh * 2);
+  if (!SMOOTH) bandCanvas(LCV, STYLE === 'hd' ? 9 : PXON ? 11 : 17, 0);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = SMOOTH; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(LCV, 0, 0, lw, lh, 0, 0, lw * LF, lh * LF);
   // ---------- glow pass (additive) ----------
   const gx = GCX; gx.setTransform(1, 0, 0, 1, 0, 0); gx.globalCompositeOperation = 'source-over'; gx.fillStyle = '#000'; gx.fillRect(0, 0, GCV.width, GCV.height); gx.globalCompositeOperation = 'lighter'; gx.setTransform(z, 0, 0, z, -cx * z, -cy * z);
   drawFire(gx, W.fire.x, W.fire.y - 2, 1.35, ff); drawFire(gx, W.barrelFire.x, W.barrelFire.y - 1, 0.55, fb);
-  const halo = (x, y, rad, col, k) => { const g = gx.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, rgba(col, k)); g.addColorStop(1, rgba(col, 0)); gx.fillStyle = g; gx.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
+  const GB = [1e9, 1e9, -1e9, -1e9], gbx = (x0, y0, x1, y1) => { GB[0] = Math.min(GB[0], x0); GB[1] = Math.min(GB[1], y0); GB[2] = Math.max(GB[2], x1); GB[3] = Math.max(GB[3], y1); };
+  gbx(W.fire.x - 40, W.fire.y - 60, W.fire.x + 40, W.fire.y + 8); gbx(W.barrelFire.x - 20, W.barrelFire.y - 30, W.barrelFire.x + 20, W.barrelFire.y + 6);
+  const halo = (x, y, rad, col, k) => { gbx(x - rad, y - rad, x + rad, y + rad); const g = gx.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, rgba(col, k)); g.addColorStop(1, rgba(col, 0)); gx.fillStyle = g; gx.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
   halo(W.fire.x, W.fire.y - 10, 70, '#ff7a20', 0.22 * ff * (0.4 + nk)); halo(W.fire.x, W.fire.y, 170, '#ff5a08', 0.17 * ff * nk); halo(W.barrelFire.x, W.barrelFire.y - 6, 40, '#ff6a10', 0.2 * fb * (0.4 + nk));
   for (const wdw of WINDOWS) { if (wdw.b.enter && wdw.b.roofA < 0.5) continue; halo(wdw.x, wdw.y, 16, '#ffb050', 0.28 * nk); }
   for (const [x, y] of [[LODGE.x + LODGE.door - 21, LODGE.y + LODGE.h - 19], [485, 667], [1383, 831], [1142, 579]]) halo(x, y, 12, '#ffd080', 0.55 * nk);
@@ -124,7 +128,9 @@ function render() {
   const blink = Math.sin(G.t * 0.7) > -0.8; if (blink) for (const [ex, ey] of [[1612, 310], [1626, 306]]) halo(ex, ey, 3.2, '#ff4020', 0.9 * nk); if (Math.sin(G.t * 0.5 + 2) > -0.6) for (const [ex, ey] of [[1598, 318], [1604, 318]]) halo(ex, ey, 2.4, '#ffd040', 0.7 * nk);
   for (const f of G.fireflies || []) { const k = (0.5 + 0.5 * Math.sin(f.ph * 2.3)) * nk; if (k > 0.05) { halo(f.x, f.y, 5, '#d8ff80', k * 0.9); } }
   drawParticles(gx, true);
-  if (!SMOOTH) bandCanvas(GCV, STYLE === 'hd' ? 16 : 34, 0); if (STYLE_POST) STYLE_POST(ctx, GCV); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(GCV, 0, 0);
+  if (!SMOOTH) { let rc; if (PXON) { for (const q of G.parts) if (q.k === 'tracer' || q.k === 'muzzle' || q.k === 'ember') gbx(Math.min(q.x, q.x2 ?? q.x) - 10, Math.min(q.y, q.y2 ?? q.y) - 10, Math.max(q.x, q.x2 ?? q.x) + 10, Math.max(q.y, q.y2 ?? q.y) + 10);
+    const a0 = Math.max(0, Math.floor((GB[0] - cx) * z)), b0 = Math.max(0, Math.floor((GB[1] - cy) * z)); rc = [a0, b0, Math.min(GCV.width, Math.ceil((GB[2] - cx) * z)) - a0, Math.min(GCV.height, Math.ceil((GB[3] - cy) * z)) - b0]; }
+    bandCanvas(GCV, STYLE === 'hd' ? 16 : PXON ? 18 : 34, 0, rc); } if (STYLE_POST) STYLE_POST(ctx, GCV); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(GCV, 0, 0);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over';
   if (G.redT > 0) { ctx.fillStyle = `rgba(160,10,10,${G.redT * 0.6})`; ctx.fillRect(0, 0, LOW.width, LOW.height); }
   // ---------- world-space labels ----------
@@ -161,7 +167,7 @@ function entFrame(e) {
 }
 function drawEnt(ctx, e) {
   const def = CHARS[e.key], { fr, flip } = entFrame(e); if (!fr) return;
-  const x = Math.round(e.x), y = Math.round(e.y), rec = e.hit > 0 && !e.dead ? (flip ? 1 : -1) : 0; // 1px recoil
+  const x = Math.round(e.x * PXD) / PXD, y = Math.round(e.y * PXD) / PXD, rec = e.hit > 0 && !e.dead ? (flip ? 1 : -1) : 0; // 1px recoil
   ctx.save();
   if (e.dead && def.type !== 'h') {
     // crisp death: monsters topple 90deg backwards, animals roll belly-up (pixel-exact transforms only)
