@@ -4,7 +4,7 @@
 // are reduced onto a true pixel grid (PD px per world unit), alpha-thresholded, snapped to one shared
 // limited palette (median-cut) and given a crisp 1px dark outline. The world is then rendered into a
 // low-res buffer (~640x360) and upscaled with nearest-neighbour at an integer factor.
-const PD = 1.0;                  // art pixels per world unit (player ~22px tall, tile 24px)
+const PD = STYLE === 'hd' ? 2 : 1;                  // art pixels per world unit (player ~22px tall, tile 24px)
 let XPAL = null, PAL_LUT = null;  // palette [[r,g,b]...], LUT 32^3 -> packed rgb
 const OUTLINE_RGB = [22, 14, 20];
 function _down(src, sw, sh, dw, dh, dx = 0, dy = 0) {
@@ -115,8 +115,8 @@ function pixelDirt(c, cx, cy, rx, ry) {
     const edge = 0.78 + vnoise(wx / 11, wy / 11, 5) * 0.32 + vnoise(wx / 3.5, wy / 3.5, 6) * 0.12;
     if (dd > edge) continue; inside[j * W + i] = 1;
     // tone: big soft clusters + small clumps, banded (no dither), darker toward the rim, lighter where trampled near the fire
-    let v = vnoise(wx / 7, wy / 7, 7) * 0.65 + vnoise(wx / 2.6, wy / 2.6, 8) * 0.35 + (0.5 - dd) * 0.35;
-    const k = v < 0.32 ? 0 : v < 0.45 ? 1 : v < 0.6 ? 2 : v < 0.74 ? 3 : 4; let col = T[k];
+    const fq = STYLE === 'hd' ? 0.55 : 1; let v = vnoise(wx / (7 * fq), wy / (7 * fq), 7) * 0.65 + vnoise(wx / (2.6 * fq), wy / (2.6 * fq), 8) * 0.35 + (0.5 - dd) * 0.35;
+    let k = v < 0.32 ? 0 : v < 0.45 ? 1 : v < 0.6 ? 2 : v < 0.74 ? 3 : 4; if (STYLE === 'hd') k = Math.min(3, Math.max(1, k)); let col = T[k];
     if (edge - dd < 0.07 && vnoise(wx / 2, wy / 2, 9) > 0.45) col = GR[(i + j) & 1]; // grass creeping onto the dirt
     const o = (j * W + i) * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2];
   }
@@ -150,6 +150,7 @@ function leafCrisp(c, trunkFrac) {
   x.putImageData(im, 0, 0);
 }
 function pixelizeWorld() {
+  if (SMOOTH) { smoothWorld(); return; }
   const t0 = performance.now();
   const sprs = [], seen = new Set();
   collectSprs(SPR, sprs, seen); const charN = sprs.length; collectSprs(ENV, sprs, seen); for (const b of W.buildings) collectSprs(b.spr, sprs, seen);
@@ -163,7 +164,7 @@ function pixelizeWorld() {
   for (const id of Object.keys(ICON)) { ICON[id] = _down(ICON[id], 24, 24, 24, 24); }
   // palette from everything
   const base = sprs.filter(s => !s.hand); // hand-pixelled humans already use their own exact colours
-  XPAL = buildPalette([...base.filter((s, i) => i % 3 === 0).map(s => s.c), GROUND, PONDBED.c, ...Object.values(ICON)], 74);
+  XPAL = buildPalette([...base.filter((s, i) => i % 3 === 0).map(s => s.c), GROUND, PONDBED.c, ...Object.values(ICON)], STYLE === 'hd' ? 150 : 74);
   if (typeof HUM !== 'undefined') for (const hx of HUM.COLORS) { const v = parseInt(hx.slice(1), 16), c = [v >> 16, (v >> 8) & 255, v & 255]; if (!XPAL.some(p => Math.abs(p[0] - c[0]) + Math.abs(p[1] - c[1]) + Math.abs(p[2] - c[2]) < 7)) XPAL.push(c); }
   buildLUT();
   for (let i = 0; i < sprs.length; i++) { const s = sprs[i]; if (s.hand) continue; quantize(s.c, { outline: !s.noOutline && s.c.width > 5 && s.c.height > 5, rim: true }); }

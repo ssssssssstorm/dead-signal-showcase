@@ -293,7 +293,7 @@ Object.assign(CHARS.bandit.c, { style: 'hoodie', top: '#4a4a54', hood: '#40424c'
 Object.assign(CHARS.survivorA.c, { style: 'coat', beard: '#3a2418' }); CHARS.survivorA.sit = true; CHARS.survivorA.attacks = false;
 Object.assign(CHARS.survivorB.c, { style: 'sweater' }); CHARS.survivorB.sit = true; CHARS.survivorB.attacks = false;
 for (const k of ['civilian', 'trader']) CHARS[k].attacks = false;
-(() => { const base = bakeChar; bakeChar = function (key) { if (CHARS[key].type === 'h') return HUM.bake(key); return base(key); }; })();
+if (!SMOOTH) (() => { const base = bakeChar; bakeChar = function (key) { if (CHARS[key].type === 'h') { const r = HUM.bake(key); if (STYLE === 'hd') HUM.upscale(r); return r; } return base(key); }; })();
 // frame lookup with held-item variants: anim 'walk' + item 'pistol' -> 'walk:pistol'
 charFrame = function (key, dir, anim, t, item) {
   const s = SPR[key]; const d = s[dir] || s.side; let fr = (item && d[anim + ':' + item]) || d[anim] || d.idle; if (!fr || !fr.length) fr = d.idle;

@@ -48,6 +48,20 @@ Open `index.html` in a browser. There is no build step and there are no dependen
   - Main menu with a Start/Continue button and the author credit.
 - **Audio:** procedural WebAudio ambience (wind, fire, water, crickets, music pad) and sound effects.
 
+## Style variants (`?style=`)
+
+The same scene can be rendered in several art styles for comparison. The default (no parameter) is the original pixel-art version, unchanged.
+
+| URL parameter | Variant | What it does |
+|---|---|---|
+| *(none)* / `?style=pixel` | Current pixel art | 3 px per world unit, 4× upscale, limited palette |
+| `?style=hd` | A: HD pixel | 2× art resolution (scale2x humans, 5 px/unit bakes), 150-colour palette, finer light bands, thinner UI frames |
+| `?style=smooth` | B: smooth 2D | Full-resolution anti-aliased vector art, clean dark outlines, smooth light/glow, rounded UI with Rubik font |
+| `?style=paint` | C: painterly | Smooth art with soft outlines, Kuwahara brush filter + canvas texture on every sprite and the ground, colour grade and grain |
+| `?style=cine` | D: cinematic | Smooth art + long shadows cast from the campfire, ground mist, bloom, tilt-shift depth of field, teal/orange grade, vignette |
+
+Code: `STYLE` in `js/util.js`, style hooks in `js/style.js`, UI skins in `css/ui_pixel.css` / `css/ui_smooth.css`. Rubik font: SIL OFL (`fonts/OFL-Rubik.txt`).
+
 ## Tech
 - Plain JavaScript and Canvas 2D, with no engine and no dependencies.
 - Every sprite is drawn in code at startup and cached into canvases. There are no external image or audio assets (the only third-party file is the pixel font).

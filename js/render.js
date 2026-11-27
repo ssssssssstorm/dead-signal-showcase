@@ -8,7 +8,7 @@ function setupRender(canvas) {
   PONDPATH = new Path2D(); POND.pts.forEach(([x, y], i) => i ? PONDPATH.lineTo(x, y) : PONDPATH.moveTo(x, y)); PONDPATH.closePath();
 }
 // pw/ph: device pixels of the screen canvas, P: integer upscale (screen px per art pixel)
-function resizeRender(pw, ph, P) { PIX = P; SCR.width = pw; SCR.height = ph; LOW.width = Math.ceil(pw / P); LOW.height = Math.ceil(ph / P); G.cam.z = PD; G.cam.w = LOW.width / PD; G.cam.h = LOW.height / PD; LCV.width = Math.ceil(LOW.width / 2); LCV.height = Math.ceil(LOW.height / 2); GCV.width = LOW.width; GCV.height = LOW.height; }
+function resizeRender(pw, ph, P) { let Z = PD; if (SMOOTH) { Z = P; P = 1; } else if (STYLE === 'hd') P = Math.max(1, Math.round(P / 2)); PIX = P; SCR.width = pw; SCR.height = ph; LOW.width = Math.ceil(pw / P); LOW.height = Math.ceil(ph / P); G.cam.z = Z; G.cam.w = LOW.width / Z; G.cam.h = LOW.height / Z; LCV.width = Math.ceil(LOW.width / 2); LCV.height = Math.ceil(LOW.height / 2); GCV.width = LOW.width; GCV.height = LOW.height; }
 // banding: snap an image to stepped levels with 4x4 ordered dither -> pixel-art light rings
 function bandCanvas(cv, step, dith) {
   const x = cv.getContext('2d', { willReadFrequently: true }), im = x.getImageData(0, 0, cv.width, cv.height), d = im.data, W = cv.width;
@@ -42,10 +42,11 @@ function render() {
   c.x = clamp(c.x, 0, WW - c.w); c.y = clamp(c.y, 0, WH - c.h);
   let sx = 0, sy = 0; if (G.shake > 0) { sx = (Math.random() - 0.5) * 3 * G.shake * 10; sy = (Math.random() - 0.5) * 3 * G.shake * 10; }
   const cx = Math.round((c.x + sx) * z) / z, cy = Math.round((c.y + sy) * z) / z;
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = SMOOTH; ctx.imageSmoothingQuality = 'high';
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-  // ground (1:1 pixel blit)
-  ctx.drawImage(GROUND, Math.round(cx * z), Math.round(cy * z), LOW.width, LOW.height, 0, 0, LOW.width, LOW.height);
+  // ground (1:1 pixel blit; smooth styles scale the painted ground)
+  if (SMOOTH) ctx.drawImage(GROUND, cx * S, cy * S, c.w * S, c.h * S, 0, 0, LOW.width, LOW.height);
+  else ctx.drawImage(GROUND, Math.round(cx * z), Math.round(cy * z), LOW.width, LOW.height, 0, 0, LOW.width, LOW.height);
   ctx.setTransform(z, 0, 0, z, -cx * z, -cy * z);
   // water
   drawWater(ctx);
@@ -67,6 +68,7 @@ function render() {
   for (const e of G.ents) if (vis(e.x, e.y) && e.alpha > 0) L.push({ y: e.y, e });
   for (const b of W.buildings) if (vis(b.x + b.w / 2, b.y + b.h, b.w)) { L.push({ y: b.y + b.h, b }); if (b.enter && b.roofA < 1) { L.push({ y: b.y + 1, bw: b }); } }
   L.sort((a, b) => a.y - b.y);
+  if (STYLE_SHADOWS) STYLE_SHADOWS(ctx, L);
   const wind = Math.sin(G.t * 0.35) * 0.5 + 0.5;
   for (const it of L) {
     if (it.o) { const o = it.o; const a = insideAlpha(o);
@@ -108,8 +110,8 @@ function render() {
   for (const f of G.fireflies || []) { const k = (0.5 + 0.5 * Math.sin(f.ph * 2.3)) * nk; if (k > 0.2) addLight(f.x, f.y, 14, [200, 255, 120], k * 0.6); }
   // vignette baked into the light map, then stepped into bands
   LCX.globalCompositeOperation = 'multiply'; const vg = LCX.createRadialGradient(lw / 2, lh / 2, Math.min(lw, lh) * 0.38, lw / 2, lh / 2, Math.max(lw, lh) * 0.75); vg.addColorStop(0, '#fff'); const vv = 255 * (1 - (0.35 + nk * 0.2)) | 0; vg.addColorStop(1, `rgb(${vv},${vv},${vv + 8})`); LCX.fillStyle = vg; LCX.fillRect(0, 0, lw, lh);
-  bandCanvas(LCV, 17, 0);
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(LCV, 0, 0, lw, lh, 0, 0, lw * 2, lh * 2);
+  if (!SMOOTH) bandCanvas(LCV, STYLE === 'hd' ? 9 : 17, 0);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = SMOOTH; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(LCV, 0, 0, lw, lh, 0, 0, lw * 2, lh * 2);
   // ---------- glow pass (additive) ----------
   const gx = GCX; gx.setTransform(1, 0, 0, 1, 0, 0); gx.globalCompositeOperation = 'source-over'; gx.fillStyle = '#000'; gx.fillRect(0, 0, GCV.width, GCV.height); gx.globalCompositeOperation = 'lighter'; gx.setTransform(z, 0, 0, z, -cx * z, -cy * z);
   drawFire(gx, W.fire.x, W.fire.y - 2, 1.35, ff); drawFire(gx, W.barrelFire.x, W.barrelFire.y - 1, 0.55, fb);
@@ -122,7 +124,7 @@ function render() {
   const blink = Math.sin(G.t * 0.7) > -0.8; if (blink) for (const [ex, ey] of [[1612, 310], [1626, 306]]) halo(ex, ey, 3.2, '#ff4020', 0.9 * nk); if (Math.sin(G.t * 0.5 + 2) > -0.6) for (const [ex, ey] of [[1598, 318], [1604, 318]]) halo(ex, ey, 2.4, '#ffd040', 0.7 * nk);
   for (const f of G.fireflies || []) { const k = (0.5 + 0.5 * Math.sin(f.ph * 2.3)) * nk; if (k > 0.05) { halo(f.x, f.y, 5, '#d8ff80', k * 0.9); } }
   drawParticles(gx, true);
-  bandCanvas(GCV, 34, 0); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(GCV, 0, 0);
+  if (!SMOOTH) bandCanvas(GCV, STYLE === 'hd' ? 16 : 34, 0); if (STYLE_POST) STYLE_POST(ctx, GCV); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(GCV, 0, 0);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over';
   if (G.redT > 0) { ctx.fillStyle = `rgba(160,10,10,${G.redT * 0.6})`; ctx.fillRect(0, 0, LOW.width, LOW.height); }
   // ---------- world-space labels ----------
@@ -130,21 +132,21 @@ function render() {
   for (const e of G.ents) if (e.kind === 'enemy' && !e.dead && (e.hp < e.maxHp || e.aggroed) && vis(e.x, e.y)) { const big = e.key === 'boss' ? 2 : 1, w = 22 * big, y = e.y - charTop(e.key) - 4; ctx.fillStyle = 'rgba(10,8,8,0.8)'; ctx.fillRect(e.x - w / 2 - 0.5, y - 0.5, w + 1, 3.4); ctx.fillStyle = e.key === 'boss' ? '#e84a2a' : '#d84a3a'; ctx.fillRect(e.x - w / 2, y, w * clamp(e.hp / e.maxHp, 0, 1), 2.4); }
   // ---------- upscale to screen, integer nearest-neighbour ----------
   SCX.setTransform(1, 0, 0, 1, 0, 0); SCX.imageSmoothingEnabled = false; SCX.globalCompositeOperation = 'source-over'; SCX.globalAlpha = 1;
-  SCX.drawImage(LOW, 0, 0, LOW.width * PIX, LOW.height * PIX);
+  if (STYLE_FRAME) STYLE_FRAME(LOW, CTX); SCX.drawImage(LOW, 0, 0, LOW.width * PIX, LOW.height * PIX);
   { const k = z * PIX; SCX.setTransform(k, 0, 0, k, -Math.round(cx * z) * PIX, -Math.round(cy * z) * PIX); }
   const ctx2 = ctx; { const ctx = SCX;
-  for (const f of G.floats) { ctx.globalAlpha = clamp(f.life * 2, 0, 1); ctx.font = '9px Tiny5, monospace'; ctx.textAlign = 'center'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(f.txt, f.x, f.y); ctx.fillStyle = f.col; ctx.fillText(f.txt, f.x, f.y); ctx.globalAlpha = 1; }
+  for (const f of G.floats) { ctx.globalAlpha = clamp(f.life * 2, 0, 1); ctx.font = '9px ' + WFONT; ctx.textAlign = 'center'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(f.txt, f.x, f.y); ctx.fillStyle = f.col; ctx.fillText(f.txt, f.x, f.y); ctx.globalAlpha = 1; }
   G.prompt = null; if (!G.dialog && !G.uiOpen && G.started) { const it = nearestInteract(); if (it) { G.prompt = it; const big = it.e && it.e.key === 'cow' ? 30 : it.e ? charTop(it.e.key) + 2 : 26; drawPrompt(ctx, it.x, it.y - big - 4, T(it.lab), it.e && it.e.name ? T(it.e.name) : null); } }
   }
 }
 function drawPrompt(ctx, x, y, label, name) {
-  ctx.font = '7px Tiny5, monospace'; ctx.textAlign = 'left';
+  ctx.font = '7px ' + WFONT; ctx.textAlign = 'left';
   const key = G.touchMode ? '◉' : 'E'; const tw = ctx.measureText(label).width, w = tw + 15, h = 11, bob = Math.sin(G.t * 4) * 0.8;
   const X = Math.round(x - w / 2), Y = Math.round(y - h + bob);
   ctx.fillStyle = 'rgba(18,15,13,0.88)'; ctx.beginPath(); ctx.rect(X, Y, w, h); ctx.fill(); ctx.strokeStyle = 'rgba(214,170,100,0.7)'; ctx.lineWidth = 0.6; ctx.stroke();
-  ctx.fillStyle = '#e8b45a'; ctx.beginPath(); ctx.rect(X + 2, Y + 2, 7, 7); ctx.fill(); ctx.fillStyle = '#1a1410'; ctx.font = '6px Tiny5, monospace'; ctx.textAlign = 'center'; ctx.fillText(key, X + 5.5, Y + 7.6);
-  ctx.fillStyle = '#f2e6cf'; ctx.font = '7px Tiny5, monospace'; ctx.textAlign = 'left'; ctx.fillText(label, X + 11.5, Y + 8);
-  if (name) { ctx.font = '6.5px Tiny5, monospace'; ctx.textAlign = 'center'; ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(name, x, Y - 3); ctx.fillStyle = '#ffd890'; ctx.fillText(name, x, Y - 3); }
+  ctx.fillStyle = '#e8b45a'; ctx.beginPath(); ctx.rect(X + 2, Y + 2, 7, 7); ctx.fill(); ctx.fillStyle = '#1a1410'; ctx.font = '6px ' + WFONT; ctx.textAlign = 'center'; ctx.fillText(key, X + 5.5, Y + 7.6);
+  ctx.fillStyle = '#f2e6cf'; ctx.font = '7px ' + WFONT; ctx.textAlign = 'left'; ctx.fillText(label, X + 11.5, Y + 8);
+  if (name) { ctx.font = '6.5px ' + WFONT; ctx.textAlign = 'center'; ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(name, x, Y - 3); ctx.fillStyle = '#ffd890'; ctx.fillText(name, x, Y - 3); }
 }
 function entFrame(e) {
   const key = e.key, def = CHARS[key]; let dir = e.dir, flip = e.dir === 'side' ? e.flip : false;
@@ -227,6 +229,6 @@ function drawParticles(ctx, glow) {
     else if (p.k === 'dust') { ctx.fillStyle = `rgba(150,130,100,${a * 0.4})`; ctx.beginPath(); ctx.arc(p.x, p.y, 1.5 + (1 - a) * 2, 0, TAU); ctx.fill(); }
     else if (p.k === 'heart') { if (p.max - p.life < (p.d || 0)) continue; ctx.globalAlpha = a; ctx.fillStyle = '#ff5a6a'; ctx.font = '8px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('❤', p.x, p.y); ctx.globalAlpha = 1; }
     else if (p.k === 'icon') { ctx.globalAlpha = clamp(a * 2, 0, 1); ctx.drawImage(ICON[p.id], p.x - 6, p.y - 6, 12, 12); ctx.globalAlpha = 1; }
-    else if (p.k === 'coin') { ctx.globalAlpha = clamp(a * 2, 0, 1); D.ell(ctx, p.x, p.y, 2.6, 2.6, '#f0c040', OUT, 0.6); D.ell(ctx, p.x - 0.6, p.y - 0.6, 0.9, 0.9, '#fff0a0', null); ctx.font = '7px Tiny5, monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffd860'; ctx.fillText('+' + p.val, p.x + 4, p.y + 2.5); ctx.globalAlpha = 1; }
+    else if (p.k === 'coin') { ctx.globalAlpha = clamp(a * 2, 0, 1); D.ell(ctx, p.x, p.y, 2.6, 2.6, '#f0c040', OUT, 0.6); D.ell(ctx, p.x - 0.6, p.y - 0.6, 0.9, 0.9, '#fff0a0', null); ctx.font = '7px ' + WFONT; ctx.textAlign = 'left'; ctx.fillStyle = '#ffd860'; ctx.fillText('+' + p.val, p.x + 4, p.y + 2.5); ctx.globalAlpha = 1; }
   }
 }

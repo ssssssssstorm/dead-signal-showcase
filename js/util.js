@@ -1,4 +1,8 @@
 'use strict';
+// render style: pixel (default, live version) | hd (2x finer pixel grid) | smooth (anti-aliased cel art) | paint (painterly) | cine (smooth + cinematic post)
+const STYLE = (() => { const m = /[?&]style=(\w+)/.exec(location.search); const s = m ? m[1] : 'pixel'; return ['pixel', 'hd', 'smooth', 'paint', 'cine'].includes(s) ? s : 'pixel'; })();
+const SMOOTH = STYLE === 'smooth' || STYLE === 'paint' || STYLE === 'cine';
+const WFONT = SMOOTH ? "'Rubik', 'Segoe UI', Roboto, sans-serif" : 'Tiny5, monospace';
 // ===== Core helpers: math, seeded RNG, noise, canvas & colour utilities =====
 const S = 2;            // sprite detail: baked sprites have S device pixels per world unit
 const TILE = 32;        // world tile size in units
@@ -48,7 +52,7 @@ const D = {
   },
 };
 // bake a sprite: draw fn in units, returns {c, w, h, ax, ay} (anchor in units)
-const SB = 3; // sprite bake resolution (4x the pixel grid, reduced later by pixel.js)
+const SB = STYLE === 'pixel' ? 3 : STYLE === 'hd' ? 5 : 4; // sprite bake resolution (4x the pixel grid, reduced later by pixel.js)
 function bake(w, h, ax, ay, fn) { const [c, x] = mkCanvas(w * SB, h * SB); x.scale(SB, SB); fn(x, w, h); return { c, w, h, ax, ay }; }
 function drawSpr(ctx, spr, x, y, flip = false, alpha = 1) {
   if (!spr) return; if (alpha <= 0) return;
