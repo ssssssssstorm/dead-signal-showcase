@@ -4,13 +4,30 @@ let LF = 2, SCR, SCX, LOW, CTX, LCV, LCX, GCV, GCX, GROUND, PONDBED, PONDPATH, P
 G.cam = { x: 0, y: 0, w: 960, h: 540, z: PD };
 function setupRender(canvas) {
   SCR = canvas; SCX = canvas.getContext('2d', { alpha: false });
-  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = 16; return [c, c.getContext('2d', { willReadFrequently: true })]; }; [LOW, CTX] = mk(); [LCV, LCX] = mk(); [GCV, GCX] = mk();
+  // pixel styles read pixels back every frame (palette snap, light banding) -> CPU canvases. Smooth styles never read back: keep every canvas
+  // GPU-accelerated (willReadFrequently forces a software canvas on iOS Safari / Android Chrome) and draw the world straight into the screen canvas.
+  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = 16; return [c, c.getContext('2d', SMOOTH ? { alpha: true } : { willReadFrequently: true })]; };
+  if (SMOOTH) { LOW = SCR; CTX = SCX; canvas.style.imageRendering = 'auto'; } else [LOW, CTX] = mk(); [LCV, LCX] = mk(); [GCV, GCX] = mk();
   PONDPATH = new Path2D(); POND.pts.forEach(([x, y], i) => i ? PONDPATH.lineTo(x, y) : PONDPATH.moveTo(x, y)); PONDPATH.closePath();
 }
 // pw/ph: device pixels of the screen canvas, P: integer upscale (screen px per art pixel)
 // smooth styles render the world at full resolution; cap the internal buffer on phones/tablets (fill-rate bound) and upscale with filtering
-const SMOOTH_CAP = () => (window.matchMedia && matchMedia('(pointer: coarse)').matches) || /[?&]touch/.test(location.search) ? 1.05e6 : 2.4e6;
-function resizeRender(pw, ph, P) { let Z = PD; if (SMOOTH) { Z = P; P = 1; const cap = SMOOTH_CAP(); if (pw * ph > cap) { P = Math.sqrt(pw * ph / cap); Z /= P; } } else if (STYLE === 'hd') P = Math.max(1, Math.round(P / 2)); else if (PXON) P = Math.max(1, P / PXD); PIX = P; SCR.width = pw; SCR.height = ph; LOW.width = Math.ceil(pw / P); LOW.height = Math.ceil(ph / P); G.cam.z = Z; G.cam.w = LOW.width / Z; G.cam.h = LOW.height / Z; LF = PXON && PXD >= 4 ? 4 : 2; LCV.width = Math.ceil(LOW.width / LF); LCV.height = Math.ceil(LOW.height / LF); GCV.width = LOW.width; GCV.height = LOW.height; }
+const MOBILE = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || /[?&]touch/.test(location.search);
+const SMOOTH_CAP = () => (MOBILE ? 1.05e6 : 2.4e6) * RES.k;
+// adaptive resolution (smooth styles): RES.k scales the pixel budget; lowered when frames run long, raised again when there is headroom
+const RES = { k: 1, min: 0.3, last: null, acc: 0, n: 0, good: 0, fixed: /[?&]res=/.test(location.search) };
+{ const m = /[?&]res=([\d.]+)/.exec(location.search); if (m) RES.k = Math.max(0.1, Math.min(2, +m[1])); }
+function resTick(dt) { if (!SMOOTH || RES.fixed || !RES.last) return; RES.acc += dt; RES.n++; if (RES.acc < 1.5) return;
+  const ms = RES.acc / RES.n * 1000; RES.acc = 0; RES.n = 0; if (RES.skip) { RES.skip = 0; return; } let k = RES.k; const now = performance.now();
+  // a drop that did not make frames faster means we are not fill-bound (e.g. iOS Low Power Mode caps rAF at 30 Hz): undo it and hold for 30 s
+  if (RES.prev && ms > RES.prev.ms * 0.92) { k = RES.prev.k; RES.prev = null; RES.hold = now + 30000; }
+  else if (ms > 21 && k > RES.min && !(RES.hold > now)) { RES.prev = { ms, k }; k = Math.max(RES.min, k * (ms > 40 ? 0.6 : 0.8)); RES.good = 0; }
+  else { RES.prev = null; if (ms < 17.5 && k < 1) { if (++RES.good >= 3) { k = Math.min(1, k * 1.15); RES.good = 0; } } else RES.good = 0; }
+  if (k !== RES.k) { RES.k = k; RES.skip = 1; const v = RES.last; resizeRender(v[0], v[1], v[2]); } }
+function resizeRender(pw, ph, P) { RES.last = [pw, ph, P]; let Z = PD;
+  if (SMOOTH) { Z = P; P = 1; const cap = SMOOTH_CAP(); if (pw * ph > cap) { P = Math.sqrt(pw * ph / cap); Z /= P; }
+    SCR.width = Math.ceil(pw / P); SCR.height = Math.ceil(ph / P); PIX = 1; G.cam.z = Z; G.cam.w = SCR.width / Z; G.cam.h = SCR.height / Z; LF = 4; LCV.width = Math.ceil(SCR.width / LF); LCV.height = Math.ceil(SCR.height / LF); GCV.width = GCV.height = 1; return; }
+  else if (STYLE === 'hd') P = Math.max(1, Math.round(P / 2)); else if (PXON) P = Math.max(1, P / PXD); PIX = P; SCR.width = pw; SCR.height = ph; LOW.width = Math.ceil(pw / P); LOW.height = Math.ceil(ph / P); G.cam.z = Z; G.cam.w = LOW.width / Z; G.cam.h = LOW.height / Z; LF = PXON && PXD >= 4 ? 4 : 2; LCV.width = Math.ceil(LOW.width / LF); LCV.height = Math.ceil(LOW.height / LF); GCV.width = LOW.width; GCV.height = LOW.height; }
 // banding: snap an image to stepped levels with 4x4 ordered dither -> pixel-art light rings
 function bandCanvas(cv, step, dith, rc) {
   const X0 = rc ? rc[0] : 0, Y0 = rc ? rc[1] : 0, RW = rc ? rc[2] : cv.width, RH = rc ? rc[3] : cv.height; if (RW <= 0 || RH <= 0) return;
@@ -35,6 +52,13 @@ function ambientColor() {
 function fireFlicker(seed = 0) { const t = G.t; return 0.82 + 0.1 * Math.sin(t * 11 + seed) * Math.sin(t * 7.3 + seed * 2) + 0.08 * Math.sin(t * 23 + seed * 3); }
 function windowList() { const out = []; for (const b of W.buildings) { const fh = b.spr.ext.fh; for (const wx of (b.win || (b.id === 'lodge' ? [42, 158] : b.id === 'cabinB' ? [30, 106] : b.id === 'farmhouse' ? [36] : [40, 80]))) out.push({ b, x: b.x + wx, y: b.y + b.h - fh + 13.5, fy: b.y + b.h }); } return out; }
 let WINDOWS = null;
+let SPRQ = MOBILE ? 'low' : 'medium'; // sprite filtering in smooth styles: 'medium' = bilinear + mipmaps (sprites are baked at 4 px/unit and minified on phones)
+// cached radial light sprites (one per colour): drawn with globalAlpha instead of building gradients every frame
+const LSPR = new Map();
+function lightSpr(col, mid) { const key = col + '|' + mid; let c = LSPR.get(key); if (c) return c;
+  const R = mid < 0 ? 128 : 96, rgb = Array.isArray(col) ? col : [parseInt(col.slice(1, 3), 16), parseInt(col.slice(3, 5), 16), parseInt(col.slice(5, 7), 16)], f = (a) => `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
+  c = document.createElement('canvas'); c.width = c.height = R * 2; const x = c.getContext('2d'), g = x.createRadialGradient(R, R, 0, R, R, R);
+  g.addColorStop(0, f(1)); if (mid >= 0) g.addColorStop(0.35, f(mid)); g.addColorStop(1, f(0)); x.fillStyle = g; x.fillRect(0, 0, R * 2, R * 2); LSPR.set(key, c); return c; }
 function render() {
   const c = G.cam, ctx = CTX, z = c.z, p = G.player;
   // camera follow with look-ahead, clamped to world
@@ -45,10 +69,10 @@ function render() {
   c.x = clamp(c.x, 0, WW - c.w); c.y = clamp(c.y, 0, WH - c.h);
   let sx = 0, sy = 0; if (G.shake > 0) { sx = (Math.random() - 0.5) * 3 * G.shake * 10; sy = (Math.random() - 0.5) * 3 * G.shake * 10; }
   const cx = Math.round((c.x + sx) * z) / z, cy = Math.round((c.y + sy) * z) / z;
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = SMOOTH; ctx.imageSmoothingQuality = 'high';
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = SMOOTH; ctx.imageSmoothingQuality = 'low';
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   // ground (1:1 pixel blit; smooth styles scale the painted ground)
-  if (SMOOTH) ctx.drawImage(GROUND, cx * S, cy * S, c.w * S, c.h * S, 0, 0, LOW.width, LOW.height);
+  if (SMOOTH) { ctx.drawImage(GROUND, cx * S, cy * S, c.w * S, c.h * S, 0, 0, LOW.width, LOW.height); ctx.imageSmoothingQuality = SPRQ; } // ground: plain bilinear (it is only magnified)
   else if (GCH.on) drawGroundChunks(ctx, cx, cy, z, LOW.width, LOW.height);
   else ctx.drawImage(GROUND, Math.round(cx * z), Math.round(cy * z), LOW.width, LOW.height, 0, 0, LOW.width, LOW.height);
   ctx.setTransform(z, 0, 0, z, -cx * z, -cy * z);
@@ -62,8 +86,11 @@ function render() {
   if (G.watered) { ctx.fillStyle = 'rgba(20,12,6,0.35)'; ctx.beginPath(); ctx.roundRect(FARM.x + 10, FARM.y + 16, 150, FARM.h - 26, 6); ctx.fill(); }
   // shadows pass
   ctx.fillStyle = 'rgba(8,10,14,0.32)';
-  for (const o of W.objs) if (o.shadow && o.k !== 'decal' && vis(o.x, o.y) && !o.hidden) { if (o.inside && W.buildings[0].roofA >= 1) continue; ctx.beginPath(); ctx.ellipse(o.x, o.y - 1, o.shadow, o.shadow * 0.32, 0, 0, TAU); ctx.fill(); }
-  for (const t of W.trees) if (vis(t.x, t.y, 60)) { ctx.beginPath(); ctx.ellipse(t.x + 3, t.y, t.spr.w * 0.3, t.spr.w * 0.1, 0, 0, TAU); ctx.fill(); }
+  if (SMOOTH) { // one batched path per frame instead of ~120 separate fills (overlaps are rare; nonzero fill keeps each blob identical)
+    ctx.beginPath(); for (const o of W.objs) if (o.shadow && o.k !== 'decal' && vis(o.x, o.y) && !o.hidden) { if (o.inside && W.buildings[0].roofA >= 1) continue; ctx.moveTo(o.x + o.shadow, o.y - 1); ctx.ellipse(o.x, o.y - 1, o.shadow, o.shadow * 0.32, 0, 0, TAU); }
+    for (const t of W.trees) if (vis(t.x, t.y, 60)) { ctx.moveTo(t.x + 3 + t.spr.w * 0.3, t.y); ctx.ellipse(t.x + 3, t.y, t.spr.w * 0.3, t.spr.w * 0.1, 0, 0, TAU); } ctx.fill(); }
+  else { for (const o of W.objs) if (o.shadow && o.k !== 'decal' && vis(o.x, o.y) && !o.hidden) { if (o.inside && W.buildings[0].roofA >= 1) continue; ctx.beginPath(); ctx.ellipse(o.x, o.y - 1, o.shadow, o.shadow * 0.32, 0, 0, TAU); ctx.fill(); }
+  for (const t of W.trees) if (vis(t.x, t.y, 60)) { ctx.beginPath(); ctx.ellipse(t.x + 3, t.y, t.spr.w * 0.3, t.spr.w * 0.1, 0, 0, TAU); ctx.fill(); } }
   for (const e of G.ents) if (vis(e.x, e.y) && e.alpha > 0) { const sw = charShadow(e.key); ctx.globalAlpha = e.alpha; ctx.beginPath(); ctx.ellipse(e.x, e.y, sw, Math.min(sw * 0.36, 5), 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
   // depth-sorted list
   const L = [];
@@ -95,7 +122,8 @@ function render() {
   LCX.fillStyle = `rgb(${amb[0] * 255 | 0},${amb[1] * 255 | 0},${amb[2] * 255 | 0})`; LCX.fillRect(0, 0, lw, lh);
   LCX.globalCompositeOperation = 'lighter';
   const nk = clamp(1 - (amb[0] + amb[1] + amb[2]) / 3, 0, 1) * 1.25; // light strength grows at night
-  const addLight = (x, y, rad, col, k) => { const X = (x - cx) * lz, Y = (y - cy) * lz, Rr = rad * lz; if (X < -Rr || Y < -Rr || X > lw + Rr || Y > lh + Rr || k <= 0) return; const g = LCX.createRadialGradient(X, Y, 0, X, Y, Rr); g.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},${k})`); g.addColorStop(0.35, `rgba(${col[0]},${col[1]},${col[2]},${k * 0.55})`); g.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`); LCX.fillStyle = g; LCX.fillRect(X - Rr, Y - Rr, Rr * 2, Rr * 2); };
+  const addLight = SMOOTH ? (x, y, rad, col, k) => { const X = (x - cx) * lz, Y = (y - cy) * lz, Rr = rad * lz; if (X < -Rr || Y < -Rr || X > lw + Rr || Y > lh + Rr || k <= 0) return; const sp = lightSpr(col, 0.55);
+    for (let a = k; a > 0.004; a -= 1) { LCX.globalAlpha = Math.min(1, a); LCX.drawImage(sp, X - Rr, Y - Rr, Rr * 2, Rr * 2); } LCX.globalAlpha = 1; } : (x, y, rad, col, k) => { const X = (x - cx) * lz, Y = (y - cy) * lz, Rr = rad * lz; if (X < -Rr || Y < -Rr || X > lw + Rr || Y > lh + Rr || k <= 0) return; const g = LCX.createRadialGradient(X, Y, 0, X, Y, Rr); g.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},${k})`); g.addColorStop(0.35, `rgba(${col[0]},${col[1]},${col[2]},${k * 0.55})`); g.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`); LCX.fillStyle = g; LCX.fillRect(X - Rr, Y - Rr, Rr * 2, Rr * 2); };
   const ff = fireFlicker(), fb = fireFlicker(3);
   addLight(W.fire.x, W.fire.y - 6, 220 * (0.94 + ff * 0.08), [255, 92, 12], 1.3 * nk);
   addLight(W.fire.x, W.fire.y - 6, 125 * ff, [255, 140, 40], 1.0 * nk);
@@ -117,11 +145,12 @@ function render() {
   if (!SMOOTH) bandCanvas(LCV, STYLE === 'hd' ? 9 : PXON ? 11 : 17, 0);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = SMOOTH; ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(LCV, 0, 0, lw, lh, 0, 0, lw * LF, lh * LF);
   // ---------- glow pass (additive) ----------
-  const gx = GCX; gx.setTransform(1, 0, 0, 1, 0, 0); gx.globalCompositeOperation = 'source-over'; gx.fillStyle = '#000'; gx.fillRect(0, 0, GCV.width, GCV.height); gx.globalCompositeOperation = 'lighter'; gx.setTransform(z, 0, 0, z, -cx * z, -cy * z);
+  const gx = SMOOTH ? ctx : GCX; if (SMOOTH) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.setTransform(z, 0, 0, z, -cx * z, -cy * z); }
+  else { gx.setTransform(1, 0, 0, 1, 0, 0); gx.globalCompositeOperation = 'source-over'; gx.fillStyle = '#000'; gx.fillRect(0, 0, GCV.width, GCV.height); gx.globalCompositeOperation = 'lighter'; gx.setTransform(z, 0, 0, z, -cx * z, -cy * z); }
   drawFire(gx, W.fire.x, W.fire.y - 2, 1.35, ff); drawFire(gx, W.barrelFire.x, W.barrelFire.y - 1, 0.55, fb);
   const GB = [1e9, 1e9, -1e9, -1e9], gbx = (x0, y0, x1, y1) => { GB[0] = Math.min(GB[0], x0); GB[1] = Math.min(GB[1], y0); GB[2] = Math.max(GB[2], x1); GB[3] = Math.max(GB[3], y1); };
   gbx(W.fire.x - 40, W.fire.y - 60, W.fire.x + 40, W.fire.y + 8); gbx(W.barrelFire.x - 20, W.barrelFire.y - 30, W.barrelFire.x + 20, W.barrelFire.y + 6);
-  const halo = (x, y, rad, col, k) => { gbx(x - rad, y - rad, x + rad, y + rad); const g = gx.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, rgba(col, k)); g.addColorStop(1, rgba(col, 0)); gx.fillStyle = g; gx.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
+  const halo = SMOOTH ? (x, y, rad, col, k) => { if (k <= 0.004 || !vis(x, y, rad + 40)) return; gx.globalAlpha = Math.min(1, k); gx.drawImage(lightSpr(col, -1), x - rad, y - rad, rad * 2, rad * 2); gx.globalAlpha = 1; } : (x, y, rad, col, k) => { gbx(x - rad, y - rad, x + rad, y + rad); const g = gx.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, rgba(col, k)); g.addColorStop(1, rgba(col, 0)); gx.fillStyle = g; gx.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
   halo(W.fire.x, W.fire.y - 10, 70, '#ff7a20', 0.22 * ff * (0.4 + nk)); halo(W.fire.x, W.fire.y, 170, '#ff5a08', 0.17 * ff * nk); halo(W.barrelFire.x, W.barrelFire.y - 6, 40, '#ff6a10', 0.2 * fb * (0.4 + nk));
   for (const wdw of WINDOWS) { if (wdw.b.enter && wdw.b.roofA < 0.5) continue; halo(wdw.x, wdw.y, 16, '#ffb050', 0.28 * nk); }
   for (const [x, y] of [[LODGE.x + LODGE.door - 21, LODGE.y + LODGE.h - 19], [485, 667], [1383, 831], [1142, 579]]) halo(x, y, 12, '#ffd080', 0.55 * nk);
@@ -132,7 +161,8 @@ function render() {
   drawParticles(gx, true);
   if (!SMOOTH) { let rc; if (PXON) { for (const q of G.parts) if (q.k === 'tracer' || q.k === 'muzzle' || q.k === 'ember') gbx(Math.min(q.x, q.x2 ?? q.x) - 10, Math.min(q.y, q.y2 ?? q.y) - 10, Math.max(q.x, q.x2 ?? q.x) + 10, Math.max(q.y, q.y2 ?? q.y) + 10);
     const a0 = Math.max(0, Math.floor((GB[0] - cx) * z)), b0 = Math.max(0, Math.floor((GB[1] - cy) * z)); rc = [a0, b0, Math.min(GCV.width, Math.ceil((GB[2] - cx) * z)) - a0, Math.min(GCV.height, Math.ceil((GB[3] - cy) * z)) - b0]; }
-    bandCanvas(GCV, STYLE === 'hd' ? 16 : PXON ? 18 : 34, 0, rc); } if (STYLE_POST) STYLE_POST(ctx, GCV); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(GCV, 0, 0);
+    bandCanvas(GCV, STYLE === 'hd' ? 16 : PXON ? 18 : 34, 0, rc); }
+  if (SMOOTH) ctx.restore(); else { if (STYLE_POST) STYLE_POST(ctx, GCV); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(GCV, 0, 0); }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over';
   if (G.redT > 0) { ctx.fillStyle = `rgba(160,10,10,${G.redT * 0.6})`; ctx.fillRect(0, 0, LOW.width, LOW.height); }
   // ---------- world-space labels ----------
@@ -140,7 +170,7 @@ function render() {
   for (const e of G.ents) if (e.kind === 'enemy' && !e.dead && (e.hp < e.maxHp || e.aggroed) && vis(e.x, e.y)) { const big = e.key === 'boss' ? 2 : 1, w = 22 * big, y = e.y - charTop(e.key) - 4; ctx.fillStyle = 'rgba(10,8,8,0.8)'; ctx.fillRect(e.x - w / 2 - 0.5, y - 0.5, w + 1, 3.4); ctx.fillStyle = e.key === 'boss' ? '#e84a2a' : '#d84a3a'; ctx.fillRect(e.x - w / 2, y, w * clamp(e.hp / e.maxHp, 0, 1), 2.4); }
   // ---------- upscale to screen, integer nearest-neighbour ----------
   SCX.setTransform(1, 0, 0, 1, 0, 0); SCX.imageSmoothingEnabled = SMOOTH && PIX > 1; SCX.globalCompositeOperation = 'source-over'; SCX.globalAlpha = 1;
-  if (STYLE_FRAME) STYLE_FRAME(LOW, CTX); SCX.drawImage(LOW, 0, 0, LOW.width * PIX, LOW.height * PIX);
+  if (STYLE_FRAME) STYLE_FRAME(LOW, CTX); if (LOW !== SCR) SCX.drawImage(LOW, 0, 0, LOW.width * PIX, LOW.height * PIX);
   { const k = z * PIX; SCX.setTransform(k, 0, 0, k, -Math.round(cx * z) * PIX, -Math.round(cy * z) * PIX); }
   const ctx2 = ctx; { const ctx = SCX;
   for (const f of G.floats) { ctx.globalAlpha = clamp(f.life * 2, 0, 1); ctx.font = '9px ' + WFONT; ctx.textAlign = 'center'; ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(f.txt, f.x, f.y); ctx.fillStyle = f.col; ctx.fillText(f.txt, f.x, f.y); ctx.globalAlpha = 1; }

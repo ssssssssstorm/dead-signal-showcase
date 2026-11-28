@@ -87,7 +87,16 @@ The same scene can be rendered in several art styles. **The default (no paramete
 - Humans are drawn as vector art in `js/smooth_humans.js`, driven by the same pose tables as the pixel humans (`HUM.T` in `js/pixel_humans.js`). All 4 directions; idle (with blinking), walk, run, hurt, death (sit → fall → blood pool), sitting.
 - Expressive faces: eyes with iris, pupil, highlights and lids; brows and mouths by mood (player determined, trader smirk, bandit scowl, survivors smile or soft); hurt `> <` face.
 - Per-item held animations match the selected item: bat and spiked-bat swing with a trail, pistol aim with muzzle flash and recoil, rifle two-hand burst, rod cast, bob and reel, watering-can tilt with drops, feed throw, medkit heal with a plus sign, punch.
-- Frames are baked lazily on first use (4 px per unit) to keep boot fast and memory low on Android. On touch devices the internal render buffer is capped at about 1 MP and filtered up to the screen. Bloom runs at 1/8 resolution with no blur filter.
+- Frames are baked lazily on first use (4 px per unit) to keep boot fast and memory low on Android.
+
+### Mobile performance (style B)
+
+- All smooth-style canvases are GPU canvases (no `willReadFrequently`, which forces software canvases on iOS Safari and Android Chrome). The world is drawn straight into the screen canvas; there is no extra full-screen copy.
+- The canvas backing store is the internal render size (about 1 MP on phones, about 1.8× DPR on an iPhone), and CSS scales it to the screen.
+- Adaptive resolution: if frames average more than 21 ms, the pixel budget drops (down to 30%); it climbs back when there is headroom. A drop that doesn't speed things up (a 30 Hz cap such as iOS Low Power Mode) is undone. `?res=0.5` pins the budget.
+- Lights and halos come from cached gradient sprites, so no gradients are built per frame. The light map renders at 1/4 resolution. Glow is added directly onto the frame. Ground shadows are drawn as one batched path. Image filtering is bilinear on phones.
+- Bloom: a 1/8-resolution bright-pass canvas, refreshed every 2nd frame without `ctx.filter`, shown as a CSS layer with `mix-blend-mode: screen`, so the compositor does the full-screen blend.
+- `?fps=1` shows an FPS meter: FPS, frame time, JS time per frame, internal resolution and the adaptive scale.
 
 Code: `STYLE` in `js/util.js`, style hooks in `js/style.js`, UI skins in `css/ui_pixel.css` / `css/ui_smooth.css`. Rubik font: SIL OFL (`fonts/OFL-Rubik.txt`).
 
